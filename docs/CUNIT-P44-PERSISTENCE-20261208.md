@@ -12,7 +12,7 @@ The service is ordered before systemd-networkd and SSH. It is a oneshot and does
 
 The P44 rootfs builder now fetches the four operational files from pinned linux-firmware commit `7438c82a12576f158391fe6e213569aad9a6ebd2` and checks every expected SHA-256 plus the MediaTek license SHA-256. It adds `SOURCE.txt`, `FIRMWARE-SHA256SUMS`, and `LICENSES/LICENCE.mediatek`. No EEPROM/calibration file is packaged. The Wi-Fi startup script validates this set first, then stages it with EEPROM read from that device's stock P39 into `/run`; existing P26 and separately provisioned firmware paths remain as compatibility fallback. A checksum mismatch fails closed. `package-proto2-p44.py` inspects the resulting rootfs archive, rejects EEPROM entries, verifies all four blob digests, metadata, license, and required service scripts.
 
-The builder adds hostapd but disables its unit. It installs example AP network/hostapd configs under `/usr/share/terminal6/wifi`, not active systemd paths. No AP or RF transmission is enabled by this change.
+The Wi-Fi oneshot applies `iw reg set JP` after the trusted firmware/PHY startup, so a restart or next boot reapplies Japan's regulatory domain. The builder adds hostapd but disables its unit. It installs example AP network/hostapd configs under `/usr/share/terminal6/wifi`, not active systemd paths. No AP or RF transmission is enabled by this change.
 
 ## Validation and deployment boundary
 

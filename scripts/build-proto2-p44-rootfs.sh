@@ -171,6 +171,7 @@ ConditionKernelVersion=6.18.63-debian-t6-proto2
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/terminal6-proto2-wifi-start
+ExecStartPost=/usr/sbin/iw reg set JP
 RemainAfterExit=yes
 TimeoutStartSec=120s
 StandardOutput=journal+console

@@ -56,6 +56,7 @@ class Proto2SourceTests(unittest.TestCase):
         self.assertIn("FIRMWARE-SHA256SUMS", builder)
         self.assertIn("LICENCE.mediatek", builder)
         self.assertIn("calibration=not included", builder)
+        self.assertIn("ExecStartPost=/usr/sbin/iw reg set JP", builder)
         self.assertIn("firmware_shas", packager_source)
         self.assertIn("MediaTek firmware license hash mismatch", packager_source)
         self.assertIn("pinned MT7996 source/hash metadata mismatch", packager_source)
