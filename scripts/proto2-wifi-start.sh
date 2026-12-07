@@ -102,10 +102,25 @@ complete_source() {
 }
 src=
 flavor=
+upstream_fw=/usr/lib/firmware/mediatek/mt7996
+upstream_commit=7438c82a12576f158391fe6e213569aad9a6ebd2
+if [ -d "$upstream_fw" ] && [ ! -L "$upstream_fw" ] &&
+   [ -f "$upstream_fw/SOURCE.txt" ] &&
+   grep -Fqx "source=linux-firmware commit $upstream_commit" "$upstream_fw/SOURCE.txt" &&
+   [ -f "$upstream_fw/FIRMWARE-SHA256SUMS" ] &&
+   [ "$(sha256sum "$upstream_fw/LICENSES/LICENCE.mediatek" | cut -d ' ' -f 1)" = a90d3f66704d85889945fec5525ea77622549da83aced1aac99828383f8f1805 ]; then
+  if (cd "$upstream_fw" && sha256sum -c FIRMWARE-SHA256SUMS) >/dev/null 2>&1; then
+    src=$upstream_fw
+    flavor=generic
+    log FIRMWARE_SOURCE_PINNED_LINUX_FIRMWARE
+  else
+    fail PINNED_FIRMWARE_SHA
+  fi
+fi
 for base in "$stock/lib/firmware/mediatek/mt7996" \
             "$stock/lib/firmware/mediatek" \
             "$stock/usr/lib/firmware/mediatek/mt7996"; do
-  if complete_source "$base"; then
+  if [ -z "$src" ] && complete_source "$base"; then
     src=$base
     log FIRMWARE_SOURCE_THIS_UNIT_STOCK_B
     break

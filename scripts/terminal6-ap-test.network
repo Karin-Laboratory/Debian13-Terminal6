@@ -1,0 +1,17 @@
+# Optional, isolated test subnet. It does not bridge into the WR9500N uplink.
+[Match]
+Name=br-ap
+
+[Network]
+Address=192.168.88.1/24
+DHCPServer=yes
+IPv6AcceptRA=no
+IPv6SendRA=no
+LinkLocalAddressing=no
+ConfigureWithoutCarrier=yes
+
+[DHCPServer]
+PoolOffset=100
+PoolSize=40
+EmitDNS=no
+EmitRouter=no

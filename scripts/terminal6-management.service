@@ -1,0 +1,17 @@
+[Unit]
+Description=Terminal 6 NETSYS MT7531 SGMII1 management hardware (carrier independent)
+DefaultDependencies=no
+After=systemd-udevd.service
+Wants=systemd-udevd.service
+Before=systemd-networkd.service ssh.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/terminal6-management-start
+RemainAfterExit=yes
+TimeoutStartSec=60
+StandardOutput=journal+console
+StandardError=journal+console
+
+[Install]
+WantedBy=sysinit.target

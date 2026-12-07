@@ -182,8 +182,25 @@ def verify_owner_neutral_rootfs(path: Path):
         "etc/systemd/system/ssh.service.d/10-terminal6-provisioned.conf",
         "etc/modprobe.d/terminal6-proto2-wifi.conf",
         "usr/local/sbin/terminal6-proto2-wifi-start",
+        "usr/local/sbin/terminal6-management-start",
+        "usr/local/sbin/terminal6-proto2-wifi-start",
         "usr/local/sbin/terminal6-p44-firstboot",
+        "etc/systemd/system/terminal6-management.service",
+        "usr/lib/firmware/mediatek/mt7996/SOURCE.txt",
+        "usr/lib/firmware/mediatek/mt7996/FIRMWARE-SHA256SUMS",
+        "usr/lib/firmware/mediatek/mt7996/LICENSES/LICENCE.mediatek",
     }
+    firmware_shas = {
+        "mt7996_wa.bin": "9df39dc262aec716594d2a46a3b6d6da58afbb85a015c2f94bf467db7a764d12",
+        "mt7996_wm.bin": "ba5b800e560a7940f1c51db0f99ab4dc249389f6e1a9e4e863f62ff28cc5ff50",
+        "mt7996_dsp.bin": "c2d9e048cc1ce29d472f5bb342445a41bdb2d11c5c904bc904a498ae60ece3f7",
+        "mt7996_rom_patch.bin": "b0e5d7794d5101268a6d4bcba31bef8d8b908104ec4d7bec439b95d5fb888f3f",
+    }
+    firmware_prefix = "usr/lib/firmware/mediatek/mt7996/"
+    firmware_found = {}
+    firmware_manifest_ok = False
+    firmware_source_ok = False
+    firmware_license_sha = "a90d3f66704d85889945fec5525ea77622549da83aced1aac99828383f8f1805"
     found = set()
     with tarfile.open(path, "r:gz") as tar:
         for entry in tar:
@@ -199,6 +216,28 @@ def verify_owner_neutral_rootfs(path: Path):
                 raise ValueError("preprovisioned firstboot marker")
             if (name.startswith("lib/firmware/mediatek/mt7996/") or name.startswith("usr/lib/firmware/mediatek/mt7996/")) and "eeprom" in name.lower():
                 raise ValueError("embedded device calibration data")
+            if name.startswith(firmware_prefix) and name[len(firmware_prefix):] in firmware_shas:
+                stream = tar.extractfile(entry)
+                if stream is None or hashlib.sha256(stream.read()).hexdigest() != firmware_shas[name[len(firmware_prefix):]]:
+                    raise ValueError("pinned MT7996 firmware hash mismatch: " + name)
+                firmware_found.add(name[len(firmware_prefix):])
+            if name == firmware_prefix + "FIRMWARE-SHA256SUMS":
+                stream = tar.extractfile(entry)
+                expected = "".join(f"{sha}  {file}\n" for file, sha in firmware_shas.items()).encode()
+                firmware_manifest_ok = stream is not None and stream.read() == expected
+            if name == firmware_prefix + "SOURCE.txt":
+                stream = tar.extractfile(entry)
+                expected = (
+                    "source=linux-firmware commit 7438c82a12576f158391fe6e213569aad9a6ebd2\n"
+                    "path=mediatek/mt7996\n"
+                    "license=LICENSES/LICENCE.mediatek\n"
+                    "calibration=not included; read from this unit stock P39 at runtime\n"
+                ).encode()
+                firmware_source_ok = stream is not None and stream.read() == expected
+            if name == firmware_prefix + "LICENSES/LICENCE.mediatek":
+                stream = tar.extractfile(entry)
+                if stream is None or hashlib.sha256(stream.read()).hexdigest() != firmware_license_sha:
+                    raise ValueError("MediaTek firmware license hash mismatch")
             if name == "etc/machine-id" and (not entry.isfile() or entry.size):
                 raise ValueError("shared machine-id")
             if name == "etc/shadow":
@@ -216,6 +255,10 @@ def verify_owner_neutral_rootfs(path: Path):
     missing = required - found
     if missing:
         raise ValueError("missing portable P44 firstboot/wifi entries: " + repr(sorted(missing)))
+    if firmware_found != set(firmware_shas):
+        raise ValueError("missing pinned MT7996 firmware files: " + repr(sorted(set(firmware_shas) - firmware_found)))
+    if not firmware_manifest_ok or not firmware_source_ok:
+        raise ValueError("pinned MT7996 source/hash metadata mismatch")
     verify_bootable_proto2_rootfs(path)
 
 def package(rootfs: Path, modules: Path, p25: Path, kernel_release: Path, output: Path, source: str):

@@ -8,7 +8,7 @@ dest="$1"
 [[ "$dest" = /* && "$dest" != / && ! -e "$dest" && ! -L "$dest" ]] || exit 2
 [[ "$(id -u)" = 0 ]] || { echo "Run as root on a disposable ARM64 build VM" >&2; exit 2; }
 [[ "$(uname -m)" = aarch64 ]] || { echo "Native ARM64 Linux builder required" >&2; exit 2; }
-for tool in debootstrap chroot systemctl tar sha256sum dpkg-query ssh-keygen; do
+for tool in debootstrap chroot systemctl tar sha256sum dpkg-query ssh-keygen curl; do
   command -v "$tool" >/dev/null || { echo "missing host tool $tool" >&2; exit 2; }
 done
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -17,13 +17,22 @@ out="$dest/rootfs"
 # No private firmware, templates, host keys, passwords, device serials or
 # calibration. This archive is a portable ROOTFS, not a signed/bootable P25.
 debootstrap --arch=arm64 --variant=minbase \
-  --include=systemd-sysv,systemd-resolved,iw,openssh-server,openssh-client,dropbear-bin,iproute2,udev,kmod,ca-certificates,iputils-ping,dbus,util-linux,python3-minimal,wireless-regdb \
+  --include=systemd-sysv,systemd-resolved,iw,hostapd,openssh-server,openssh-client,dropbear-bin,iproute2,udev,kmod,ca-certificates,iputils-ping,dbus,util-linux,python3-minimal,wireless-regdb \
   trixie "$out" https://deb.debian.org/debian
 printf '%s\n' terminal6-debian > "$out/etc/hostname"
 cat > "$out/etc/fstab" <<'FSTAB'
 PARTLABEL=rootfs_data  /  ext4  defaults,noatime  0  1
 FSTAB
 mkdir -p "$out/etc/systemd/network" "$out/etc/ssh/sshd_config.d"
+install -m 0755 "$root/scripts/terminal6-management-start.sh" "$out/usr/local/sbin/terminal6-management-start"
+install -m 0644 "$root/scripts/terminal6-management.service" "$out/etc/systemd/system/terminal6-management.service"
+mkdir -p "$out/etc/systemd/system/sysinit.target.wants"
+ln -sfn ../terminal6-management.service "$out/etc/systemd/system/sysinit.target.wants/terminal6-management.service"
+mkdir -p "$out/usr/share/terminal6/wifi"
+install -m 0644 "$root/scripts/terminal6-ap-test.network" "$out/usr/share/terminal6/wifi/ap-test.network"
+install -m 0644 "$root/scripts/terminal6-ap-test.netdev" "$out/usr/share/terminal6/wifi/ap-test.netdev"
+install -m 0600 "$root/scripts/terminal6-ap-test.hostapd.conf.example" "$out/usr/share/terminal6/wifi/hostapd.conf.example"
+
 cat > "$out/etc/systemd/network/10-terminal6-lan2.network" <<'NET'
 [Match]
 Name=lan2
@@ -122,7 +131,37 @@ blacklist mt7996e
 MOD
 install -m 0755 "$root/scripts/proto2-wifi-start.sh" \
   "$out/usr/local/sbin/terminal6-proto2-wifi-start"
-mkdir -p "$out/lib/firmware/mediatek/mt7996"
+# Ship only upstream redistributable MT7996 operational firmware. The per-unit
+# EEPROM/calibration is deliberately absent and continues to come from this
+# device's own stock P39 at runtime.
+firmware="$out/usr/lib/firmware/mediatek/mt7996"
+mkdir -p "$firmware/LICENSES"
+firmware_commit=7438c82a12576f158391fe6e213569aad9a6ebd2
+firmware_url="https://raw.githubusercontent.com/torvalds/linux-firmware/$firmware_commit/mediatek/mt7996"
+while read -r sha file; do
+  curl --fail --location --silent --show-error "$firmware_url/$file" -o "$firmware/$file"
+  printf '%s  %s\n' "$sha" "$file" >> "$firmware/FIRMWARE-SHA256SUMS"
+done <<'FIRMWARE'
+9df39dc262aec716594d2a46a3b6d6da58afbb85a015c2f94bf467db7a764d12 mt7996_wa.bin
+ba5b800e560a7940f1c51db0f99ab4dc249389f6e1a9e4e863f62ff28cc5ff50 mt7996_wm.bin
+c2d9e048cc1ce29d472f5bb342445a41bdb2d11c5c904bc904a498ae60ece3f7 mt7996_dsp.bin
+b0e5d7794d5101268a6d4bcba31bef8d8b908104ec4d7bec439b95d5fb888f3f mt7996_rom_patch.bin
+FIRMWARE
+curl --fail --location --silent --show-error \
+  "https://raw.githubusercontent.com/torvalds/linux-firmware/$firmware_commit/LICENSES/LICENCE.mediatek" \
+  -o "$firmware/LICENSES/LICENCE.mediatek"
+printf '%s\n' \
+  "source=linux-firmware commit $firmware_commit" \
+  'path=mediatek/mt7996' \
+  'license=LICENSES/LICENCE.mediatek' \
+  'calibration=not included; read from this unit stock P39 at runtime' > "$firmware/SOURCE.txt"
+chown -R 0:0 "$firmware"
+chmod 0755 "$firmware" "$firmware/LICENSES"
+chmod 0644 "$firmware"/*.bin "$firmware/FIRMWARE-SHA256SUMS" "$firmware/SOURCE.txt" "$firmware/LICENSES/LICENCE.mediatek"
+(cd "$firmware" && sha256sum -c FIRMWARE-SHA256SUMS)
+[ "$(sha256sum "$firmware/LICENSES/LICENCE.mediatek" | cut -d ' ' -f 1)" = a90d3f66704d85889945fec5525ea77622549da83aced1aac99828383f8f1805 ] || { echo 'MediaTek firmware license hash mismatch' >&2; exit 1; }
+# Enable only PHY registration; AP service remains disabled by default.
+systemctl --root="$out" disable hostapd.service >/dev/null 2>&1 || true
 cat > "$out/etc/systemd/system/terminal6-proto2-wifi.service" <<'UNIT'
 [Unit]
 Description=Terminal 6 proto2 per-unit EEPROM/OTP Wi-Fi PHY only
@@ -194,7 +233,7 @@ chroot "$out" /usr/bin/passwd -d root >/dev/null
 # Never leave OpenSSH's socket activation enabled in this initial image.
 systemctl --root="$out" disable ssh.service ssh.socket >/dev/null 2>&1 || true
 systemctl --root="$out" mask ssh.socket >/dev/null 2>&1 || true
-for service in systemd-networkd.service systemd-resolved.service terminal6-firstboot.service terminal6-ssh-hostkeys.service terminal6-proto2-wifi.service; do
+for service in systemd-networkd.service systemd-resolved.service terminal6-firstboot.service terminal6-ssh-hostkeys.service terminal6-management.service terminal6-proto2-wifi.service; do
   systemctl --root="$out" enable "$service" >/dev/null
 done
 if mountpoint -q "$out/proc" || mountpoint -q "$out/sys" || mountpoint -q "$out/dev"; then

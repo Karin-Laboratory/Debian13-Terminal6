@@ -47,6 +47,36 @@ class Proto2SourceTests(unittest.TestCase):
                         script.index('if [ "$(blkid'))
         self.assertIn('umount "$stock"', script)
 
+    def test_wifi_pinned_firmware_source_keeps_unit_eeprom(self):
+        script = read("scripts/proto2-wifi-start.sh")
+        builder = read("scripts/build-proto2-p44-rootfs.sh")
+        packager_source = read("scripts/package-proto2-p44.py")
+        self.assertIn("7438c82a12576f158391fe6e213569aad9a6ebd2", script)
+        self.assertIn("FIRMWARE_SOURCE_PINNED_LINUX_FIRMWARE", script)
+        self.assertIn("FIRMWARE-SHA256SUMS", builder)
+        self.assertIn("LICENCE.mediatek", builder)
+        self.assertIn("calibration=not included", builder)
+        self.assertIn("firmware_shas", packager_source)
+        self.assertIn("MediaTek firmware license hash mismatch", packager_source)
+        self.assertIn("pinned MT7996 source/hash metadata mismatch", packager_source)
+        self.assertLess(script.index('cp "$oem" "$stage/$name"'),
+                        script.index('insmod "$mods/mt7996e.ko"'))
+
+    def test_management_init_is_carrier_independent_and_idempotent(self):
+        script = read("scripts/terminal6-management-start.sh")
+        service = read("scripts/terminal6-management.service")
+        for reg in ("3:0x20:0x31120009", "3:0x24:0x001000fa",
+                    "7:0x70:0x0201c101", "7:0x3028:0x00008a01",
+                    "7:0x3080:0x00000030", "7:0x3040:0x30000000"):
+            self.assertIn(reg, script)
+        self.assertIn("SGMII1_ALREADY_CONFIGURED_NO_REGISTER_WRITES", script)
+        self.assertIn("Before=systemd-networkd.service", service)
+        init = script.split("# Raise every management-capable DSA port.")[0]
+        self.assertNotIn("/carrier", init)
+        self.assertNotIn("sleep ", init)
+        self.assertIn('ip link set lan2 up', script)
+        self.assertIn('ip link set lan3 up', script)
+
     def test_slot_a_success_misc_patch_is_exact_and_idempotent(self):
         mod = self._slot_module()
         before = bytearray(b"\x5a" * mod.MISC_BYTES)
