@@ -66,3 +66,15 @@ The private historical Stage10 package manifest describes CCCI/FSD/RPC/MIPC and 
 ## Conclusion
 
 M0 found that the 6.18.63 kernel includes and binds the integrated modem transport drivers, while Linux CCCI remains at `md1:0`, all CCMNI interfaces are down, and no modem userspace service is active. The immediate gap is therefore beyond basic kernel symbol/config availability. It is not yet justified to call the modem booted or to select a generic QMI/MBIM client. Historical Stage10 LTE IPv4 is strong guidance, but current Debian LTE remains NOT_TESTED.
+
+
+## OSS fit assessment
+
+| Candidate | Fit to observed C-unit interface | Decision |
+|---|---|---|
+| ModemManager | Its documented device discovery is based on recognized control ports and protocol-specific plugins. No QMI/MBIM control device or compatible CCCI plugin has been demonstrated on this Debian boot. | Do not assume it can manage this integrated CCCI modem. Re-evaluate only if an actual supported AT/control port and plugin match are established. [Port and device detection](https://modemmanager.org/docs/modemmanager/port-and-device-detection/), [WWAN device types](https://modemmanager.org/docs/modemmanager/wwan-device-types/). |
+| libqmi/libmbim | No QMI/MBIM endpoint is known; the kernel config and DT show the MediaTek CCCI/CCIF/DPMAIF family. | Not applicable on current evidence. |
+| oFono | No CCCI/MIPC driver or compatible modem backend has been identified in the current Debian image. | Not selected pending evidence of a supported backend. |
+| NetworkManager/systemd-networkd | These can configure an interface after a data session provides IP, route and DNS parameters; they do not perform this modem's CCCI startup/registration by themselves. | Consider networkd or a narrowly scoped routing manager only after PDN control is established. |
+| atinout / raw AT | Requires a known, usable AT serial endpoint and safe command contract. The current inventory did not map a verified AT endpoint. | Do not send AT to guessed CCCI/tty nodes. |
+| Historical MediaTek/Quectel MIPC/RIL | Prior vendor stack evidence exists, but no compatible Debian service/API or redistribution clearance is established. | Candidate for private rights review and ABI inventory; do not copy it into the public branch yet. |
