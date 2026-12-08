@@ -53,6 +53,17 @@ def read_json(path: Path) -> dict:
     return value
 
 
+def checked_file(root: Path, rel: str) -> Path:
+    current = root
+    for part in PurePosixPath(rel).parts:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError(f"symlink in runtime path: {rel}")
+    if not current.is_file() or not current.resolve().is_relative_to(root):
+        raise ValueError(f"missing/out-of-root runtime file: {rel}")
+    return current
+
+
 def validate_evidence(rights: dict, provenance: dict) -> None:
     expected_rights = {
         "target_unit": "C",
@@ -88,9 +99,7 @@ def deterministic_bundle(source: Path, destination: Path) -> dict:
         root = Path(tmp) / "root"
         root.mkdir(mode=0o700)
         for rel, (expected, mode) in FILES.items():
-            src = source / rel
-            if not src.is_file() or src.is_symlink():
-                raise ValueError(f"missing or non-regular runtime file: {rel}")
+            src = checked_file(source, rel)
             actual = sha256(src)
             if actual != expected:
                 raise ValueError(f"SHA-256 mismatch for {rel}: {actual}")
