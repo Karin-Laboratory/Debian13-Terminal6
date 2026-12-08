@@ -69,3 +69,32 @@ C向けのdeployable bundleはまだ製造していない。利用権/使用許�
 **実機試験に必要な承認案：** まずC個体向けのライセンス/利用根拠とreceipt対応source/APIを確定する。続いて「C号機・現在起動中のDebian・RAM filesystemのみ・指定hashの最小runtime・指定nodeだけ・FSD/RPC起動/停止・modem START一回・最大待機時間・UARTでの停止/復旧」を明記したbounded試験の承認を得る。READY以前に自動RF送信が起こり得るか、modem firmwareの挙動が確認できなければ、start段階に進まず、ユーザー空間daemon起動のみを先に評価する。SIM/網登録/LTEはこの承認に含めず別ゲートとする。
 
 今回、C device上のdaemon起動、START ioctl、NV/device writes、network/radio actionは行っていない。CのEthernet/SSH/Wi-Fi/JP regulatory状態も変更していない。
+
+
+## 2026-12-08 追補: 抽出root再現試験とRAM-root builder
+
+抽出済みcompat-stage10 treeを直接入力にできる `scripts/modem/qemu-stage10-root-smoke.py` を追加した。実行前にREADY候補10ファイルのSHA-256を個別検査し、必要なものだけを一時rootにコピーする。追試結果はprivate log `QEMU-ROOT-SMOKE-20261208.log` に保存した。
+
+| 観測 | 結果 |
+|---|---|
+| manifest対象ファイル | 10/10 SHA一致 |
+| FSD/RPC exit | 255 / 255（隔離rootにCCCI endpointがないため） |
+| trace | 8673 bytes |
+| ioctl/socket/connect/bind | 各0 |
+| host network/device/block/NV/SIM/modem接続 | なし |
+
+Traceから、両daemonはmusl依存を解決した後、FSDは `/dev/kmsg`、`/sys/kernel/ccci/version`、`/dev/ccci_md1_sta` を探索した。RPCは `/sys/kernel/ccci/version` と `/dev/ccci_rpc` を探索した。FSDは隔離された `/proc/<pid>/oom_score_adj` を書込みopenしようとした。対象はbubblewrap private procであり、ホストprocess stateには接続していない。この発見をdaemon副作用台帳に加える。実機ではendpoint探索以降の副作用は未観測で、特にFSD/RPC越しにmodem NVへ要求が届く可能性を排除できない。
+
+`scripts/modem/build-cunit-ready-ramroot.py` は10ファイルの個別hash検証、固定mode、決定的tar.gz、bundle内SHA manifestを実装した。device node、block device、個体NV/EEPROM、START helper、MIPC/RIL/netagentは含めない。pack前にC向けローカル利用権の根拠と、image/source結合およびCCCI API review完了receiptの両方を要求する。現存資料は後者の `image_source_joined` を満たさず、利用権根拠も確認できないため、builderの入力ゲートは拒否を確認した。したがってC専用bundle自体は作成していない。権利・provenance未確認のruntimeを「完成bundle」として扱わない。
+
+### 更新した受入判定
+
+- Host ELF dependency/symbol inspection: **PASS**（archive dependency closure、同梱libgcc_s version definition確認）
+- Host QEMU musl load / early syscall path: **PASS**（endpointなしのloader/初期化smokeに限定）
+- FSD/RPC kernel API動作: **NOT_TESTED**
+- RAM-root packer: **PASS**（構文検査、help、欠落rights evidence拒否の確認）
+- C専用bundle: **BLOCKED**（利用権とexact image/source/API joinが不足）
+- 実機RAM展開、FSD/RPC起動、MD READY: **NOT_TESTED**
+- MIPC、SIM、網登録、LTE IPv4: **NOT_TESTED**
+
+次の実機試験案はA/BまでをCの `/run` 等RAM領域で行い、FSD/RPC起動前にdaemonのmodem-side effect、C node major/minor、service既存状態、RAM内に閉じるデータ配置、UART復旧手順を確認する。DのSTARTはC用helperと稼働kernel APIの一致を証明し、READY前のRF/網登録副作用を確定した後の独立承認対象とする。今回はCに接続・転送・起動していない。
