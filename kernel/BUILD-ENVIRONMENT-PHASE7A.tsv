@@ -1,0 +1,19 @@
+key	value	verification
+host_os	Debian GNU/Linux 13.6 (trixie) x86_64	/etc/os-release
+cross_gcc	aarch64-linux-gnu-gcc (Debian 14.2.0-19) 14.2.0	build log
+binutils	GNU ld (GNU Binutils for Debian) 2.44	build log
+make	GNU Make 4.4.1	build log
+flex	2.6.4	build log
+bison	3.8.2	build log
+dtc	1.7.2	build log
+pahole	absent	build log
+LC_ALL	C	recipe
+TZ	UTC	recipe
+SOURCE_DATE_EPOCH	0	recipe
+KBUILD_BUILD_TIMESTAMP	Thu Jan  1 00:00:00 UTC 1970	recipe
+KBUILD_BUILD_USER	terminal6	recipe
+KBUILD_BUILD_HOST	host-only	recipe
+KBUILD_BUILD_VERSION	1	recipe
+umask	022	recipe
+jobs	2	recipe
+path_map	WORKDIR to /usr/src/linux-6.18.63	recipe

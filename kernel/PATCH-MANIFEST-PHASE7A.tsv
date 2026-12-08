@@ -1,0 +1,2 @@
+order	path	sha256	purpose
+1	kernel/patches/0001-register-air6-source-only-dtb.patch	f4bec4a3c869625b4075c5344154ec159fc73bd9c4255df352bf3cc0ef277401	Register non-bootable metadata-only DTS target

@@ -38,6 +38,10 @@ The C-unit retains 160 MHz as the ordinary 6 GHz EHT capability ceiling. A separ
 
 ## Related work
 
+### Phase 7A generic kernel reproducibility
+
+The host-only Phase 7A recipe fixes the release suffix and compares two clean generic ARM64 builds. See the [Phase 7A reproducibility report](docs/kernel/CUNIT-KERNEL-PHASE7A-REPRODUCIBILITY-20261208.ja.md). This kernel and metadata-only DTB cannot boot Terminal 6.
+
 ### Phase 6 kernel development baseline
 
 The host-only Phase 6 work pins a public Linux v6.18.63 ARM64 source archive, adds a fixed build recipe, compiles generic `Image`/modules, and smoke-boots the image under QEMU `virt`. The MT6990 DTS output is a metadata-only, non-bootable skeleton because rights-cleared authoritative SoC and board descriptions are not available in the upstream source. This baseline has no CCCI/ECCCI implementation and is not a Terminal 6 boot image. The current signed P25/source lineage remains unresolved, P44 was not changed, and no device operation was performed. See the [Phase 6 kernel baseline report](docs/kernel/CUNIT-KERNEL-PHASE6-BASELINE-20261208.ja.md) and [kernel source manifest](kernel/SOURCE-MANIFEST.tsv).
