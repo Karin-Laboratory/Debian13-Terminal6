@@ -197,3 +197,15 @@ manifestの10 hashesはprivate candidate JSONおよび両runner実行時検証�
 ## 10. Attestation準備状態
 
 Phase 2 schemaが要求するrights fields（C unit、archive SHA、license/local-execution scope、evidence ID/SHA、reviewer/UTC timestamp）とprovenance fields（kernel release/image SHA/source/config SHA、recipe ID、CCCI API review scope/result、image-source join、reviewer/UTC timestamp）は定義済み。しかしrights文書hash、current kernel image/DTB join、provenance review完了、管理trust anchor signerが揃っていない。証拠payloadや仮署名は作成していない。`attestation`判定は**BLOCKED**。
+
+## 11. Phase 4: RG620T SDK・kernel payload/API差分
+
+所有者提供のRG620T archiveと展開済みindexから、SDK tar、NA firmware ZIP、およびSDK内のFSD/RPC/libccci/libnvram/libfile_op/netagent sourceを特定した。原archiveとSDK tarはSHA-256を独立計算し、FSD/RPC packageだけを選択検査した。vendor payload/sourceを公開repoへ追加していない。個別hash、保存場所、ソース資産一覧は[RG620T SDK crosswalk](CUNIT-MODEM-RG620T-SDK-CROSSWALK-20261208.ja.md)に記録した。
+
+SDKのFSD/RPC ELFとStage10 ELFはGCC stampが同じだが、両者の実行file hashは一致しない。SDKソースのMediaTek proprietary/confidential表示、libccciのlicense metadata/header矛盾、NVRAMの別third-party license要求を確認したため、FSD/RPC/NVRAMの実行・改変・再配布は未許諾のままBLOCKEDとする。AOSP NOTICEの対象fileだけはpackage全体と分離して扱う。
+
+kernelについては、public source commit `56b85307ef8b4b826c1c0172af490e2550a565cf`が対象repo内にあること、private recipe commitが公開GitHub/調査範囲内にないこと、指定archive hashに一致するsource archiveを回収できなかったことを確認した。known signed C P25（`74c1…936e`）からhost-only抽出したkernel Image/DTBはunsigned build proof P25（`6f6e…0820`）とhash/sizeが異なる。したがってreceipt上のsource/config/build情報はcurrent imageにjoinできず、provenanceはBLOCKED。
+
+候補6.18.63 kernel sourceとSDK APIの比較ではFSD state ioctl引数、legacy FS/RPC ioctl namespace、monitor node naming/lifecycleに不一致候補が見つかった。SDKはECCCI stream modeではlegacy ioctlを使わずread/write経路へ分岐するため、現kernelのversion modeとstream framingは未確定。status-node closeから`force_md_stop()`を呼ぶcandidate implementationも確認したため、read-only probeを作ったり実機nodeをopen/closeしたりしていない。Stage10 binaryのsource lineageとcurrent C Imageとのjoinがないため、結論はtarget API mismatch確定ではなく**BLOCKED**である。
+
+QEMU loader smokeはPhase 3の記録を維持し、同一試験を重複実行していない。SDKの追加による新traceはない。MD READYとLTE data-path/MED DMAは別gateとする。Attestation trust anchor、C専用bundle、実機試験の状態は変わらずBLOCKED/作成なし/NOT_TESTED。
