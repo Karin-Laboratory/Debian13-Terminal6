@@ -94,6 +94,8 @@ def deterministic_bundle(source: Path, destination: Path) -> dict:
     source = source.resolve(strict=True)
     if not source.is_dir():
         raise ValueError("runtime root must be a directory")
+    if destination.exists():
+        raise ValueError(f"refusing to overwrite existing output: {destination}")
     manifest_files = []
     with tempfile.TemporaryDirectory(prefix="cunit-ready-root-") as tmp:
         root = Path(tmp) / "root"
