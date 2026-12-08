@@ -115,14 +115,14 @@ Rights payloadにはlicense scope、local execution/test scope、根拠資料id/
 
 ### QEMU試験記録の照合
 
-`qemu-stage10-isolated-smoke.py` はarchive直読込み、`qemu-stage10-root-smoke.py` は展開済みroot tree入力の別runnerである。既存文書にある8675 bytesはisolated runner、8673 bytesはroot runnerの記録として分離する。ただし当時のprivate trace本体と実行メタデータはこの公開repoにないため、どちらの数字も現在のcheckoutから再検証できず、trace hash・実行日時・ホスト環境の実値も確定不能である。異なる試験記録として歴史値を維持し、同一試験の値として統一しない。
+`qemu-stage10-isolated-smoke.py` はarchive直読込み、`qemu-stage10-root-smoke.py` は展開済みroot tree入力の別runnerである。8675 bytesはisolated runner、8673 bytesは旧root runnerに対応するprivate logである。Phase 3でprivate logのSHA-256、mtime、各syscall件数を再計算し、root runnerのhistorical script hashはGit `dd0ca9c`と一致した。isolated historical script hashはpublic Git blobに一致を確認できていない。historical host OS/QEMU/bubblewrap versionは記録されていない。両者は別の試験記録として維持し、同一試験の値へ統一しない。
 
 | runner | 実行日時 | script SHA-256 | 入力archive SHA-256 | 環境 | exit | trace | syscall集計 | 限界 |
 |---|---|---|---|---|---|---|---|---|
-| `qemu-stage10-isolated-smoke.py` | 未保存（記録日 2026-12-08） | 当時値未保存 | `f4b80438958896710661bae9d66154a629386af3b84f2f4d7d6b0b5bf357ea7d` | QEMU AArch64 user-mode、bubblewrap `--unshare-all`、read-only root、private `/dev`、host network/device/block/NV/SIM/modem bindなし、有限timeout（記録） | FSD 255 / RPC 255との実行記録 | 8675 bytes（private log由来の既存記載）、SHA未保存 | ioctl/socket/connect/bind各0（既存記載、trace再集計不能） | endpointなし。255は隔離下のCCCI endpoint不在結果で、daemon成功を意味しない |
-| `qemu-stage10-root-smoke.py` | 未保存（記録日 2026-12-08） | 当時値未保存 | 展開済みtree入力。archive hashは直接取得せず | QEMU AArch64 user-mode、bubblewrap `--unshare-all`、read-only root、private `/dev`、host network/device/block/NV/SIM/modem bindなし、timeout 1秒 + harness 5秒 | FSD 255 / RPC 255との実行記録 | 8673 bytes（private log由来の既存記載）、SHA未保存 | ioctl/socket/connect/bind各0（既存記載、trace再集計不能） | endpointなし。255はdaemon機能成功ではない。入力treeからarchive provenanceは再構成できない |
+| `qemu-stage10-isolated-smoke.py` | 2026-12-08 09:28:11 JST（log mtime） | `9825349b44b774b53307383f80b9183728726bce35a3f77db5dd2867b1606e39` | `f4b80438958896710661bae9d66154a629386af3b84f2f4d7d6b0b5bf357ea7d` | QEMU AArch64 user-mode、bubblewrap `--unshare-all`、read-only root、private `/dev`、host network/device/block/NV/SIM/modem bindなし、有限timeout（private log header） | FSD 255 / RPC 255 | 8675 bytes; SHA-256 `13d9fb2de49823b3c1888303fdc6235192357f2902d5ea8fb2a353b2cfb73ab9` | open/openat/read/write/writev/ioctl/socket/connect/bind = 0/41/8/0/1/0/0/0/0 | endpointなし。255は隔離下のCCCI endpoint不在結果で、daemon成功を意味しない |
+| `qemu-stage10-root-smoke.py` | 2026-12-08 09:52:40 JST（log mtime） | `adecd1f571e000b6d48285c1ed64ec9961fd7251c66bf7b5ef6506144b1c76c7`（Git `dd0ca9c`と一致） | 展開済みtree、各file hashはcandidate manifestで確認。archive digestは直接入力せず | QEMU AArch64 user-mode、bubblewrap `--unshare-all`、read-only root、private `/dev`、host network/device/block/NV/SIM/modem bindなし、1秒 timeout + harness 5秒 | FSD 255 / RPC 255 | 8673 bytes; SHA-256 `46eb7164feb2b871b35cc8b96bc02dbf1e7416865a02186409c51599d77c2407` | open/openat/read/write/writev/ioctl/socket/connect/bind = 0/41/8/0/1/0/0/0/0 | endpointなし。255はdaemon機能成功ではない。input treeからarchive provenanceは再構成できない |
 
-現在のroot runnerは実行時に10個すべてのfile hash、script hash、trace hash/size、日時、環境隔離条件、open/read/write/ioctl/socket/connect/bind集計、exit codeをsummaryへ出す。isolated runnerは別のarchive抽出試験であり、上記historic private traceとの同一性は未証明。runtime archiveが非公開でこのhostに存在しないため、今回QEMU再実行は **BLOCKED**。既存の記録値を今回実測と誤認しない。
+歴史runのhost OS/QEMU/bubblewrap versionはlogに保存されていない。現在のroot runnerは実行時に10個すべてのfile hash、script hash、trace hash/size、日時、環境隔離条件、open/read/write/ioctl/socket/connect/bind集計、exit codeをsummaryへ出す。isolated runnerは別のarchive抽出試験である。Phase 3でprivate archive/logのローカル所在を発見し、両runnerを再実行した。run別hash/時刻/環境は [Phase 3証拠台帳](CUNIT-MODEM-EVIDENCE-INVENTORY-20261208.ja.md) を参照する。exit 255は今回も隔離rootにCCCI endpointがないためで、daemon機能成功を意味しない。
 
 ### FSD/RPC副作用台帳
 
@@ -147,10 +147,14 @@ Rights payloadにはlicense scope、local execution/test scope、根拠資料id/
 | Trust anchor管理 | BLOCKED | 外部pin対応実装あり。管理されたpinの提供・照合なし |
 | provenance照合 | BLOCKED | fail-closed照合あり。image/source/APIの真正な対象receipt不足 |
 | packer安全性 | synthetic suite実行結果参照 | bundle作成の権利gateは未通過 |
-| QEMU再現試験 | BLOCKED | private archive/log不在、今回再実行不可 |
+| QEMU再現試験 | PASS（隔離loader smokeに限定） | Phase 3でarchive直読込みrunnerとextracted-root runnerを再実行。FSD/RPC各255、ioctl/socket/connect/bind各0。機能成功ではない |
 | 副作用台帳 | PARTIAL | 隔離初期観測を記録。実機の副作用は未確認 |
 | 自動テスト | 実行結果参照 | `test_modem_*.py`。bundle fixtureは人工的小ファイルでvendor payloadなし |
 | C専用bundle | 作成しない | 権利/provenance gate未達 |
 | C号機実機試験 | NOT_TESTED | この作業では対象機器へ接続しない |
 
 synthetic packer suiteのPASSはruntime利用権や実機安全性の承認ではない。
+
+### Phase 3による追記訂正
+
+Phase 2記録時点で「private archive/logがこのhostに存在しない」とした記述は誤りだった。資産は公開repo外の `/home/masataka/private/cunit-modem-debian13-20261208/` とStage10 package保存先に存在していた。Phase 3でarchive SHA-256、private traceのサイズ/SHA-256とrunner、QEMU再実行結果を確認し、差替えではなく上記証拠台帳へ追記した。vendor payload/traceは公開repoへ追加していない。
