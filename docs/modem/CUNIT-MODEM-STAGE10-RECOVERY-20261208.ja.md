@@ -67,3 +67,10 @@ C上の起動/停止スクリプトは未作成・未実行。C固有のruntime�
 - C modem start procedure: BLOCKED（C-specific side effects/API and explicit live-test gate outstanding）
 - C modem READY/SIM/registration/PDN/LTE: NOT_TESTED
 - C device changes: NONE
+
+
+## 2026-12-08 追補: 最小READY候補と隔離QEMU
+
+Stage6の成功系列、musl symbol version調査、QEMU/strace実測、READY前後のゲートは [最小runtime・MD READY準備記録](CUNIT-MODEM-MIN-READY-QEMU-20261208.ja.md) を参照。
+
+追補調査では、FSD/RPCに見えた `GLIBC_2.0` version needは同梱 `libgcc_s.so.1` が提供するversion definitionと照合した。これはDebian glibcへの依存を意味しない。一方、daemon全体のtarget symbol bindingやC kernel ABIは未検証であり、実機互換性の証明ではない。
