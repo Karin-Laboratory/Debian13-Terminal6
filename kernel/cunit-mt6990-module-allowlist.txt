@@ -1,0 +1,12 @@
+# Focused in-tree module build set. Kconfig-selected dependencies may be added.
+CFG80211
+MAC80211
+NET_DSA
+NET_DSA_MT7530
+NET_MEDIATEK_SOC
+PCS_MTK_LYNXI
+PCIE_MEDIATEK_GEN3
+PHY_MTK_PCIE
+MT76_CORE
+MT76_CONNAC_LIB
+MT7996E

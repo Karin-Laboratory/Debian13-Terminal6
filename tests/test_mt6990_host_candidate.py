@@ -2,6 +2,9 @@
 """Guard host-only MT6990 build candidate boundaries."""
 from hashlib import sha256
 from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,6 +47,61 @@ class Mt6990CandidateTests(unittest.TestCase):
         self.assertIn("4f24ec8183c5495a312ec5f1109164d7b770a770", manifest)
         self.assertIn("Transient build input only", manifest)
         self.assertIn("redistribution review pending", manifest)
+
+    def test_prune_fragment_keeps_mtk_and_drops_unrelated_platform_families(self):
+        text = (ROOT / "kernel/cunit-mt6990-prune.fragment").read_text()
+        self.assertIn("# CONFIG_NET_VENDOR_BROADCOM is not set", text)
+        self.assertIn("# CONFIG_WLAN_VENDOR_ATH is not set", text)
+        self.assertNotIn("# CONFIG_NET_VENDOR_MEDIATEK is not set", text)
+        self.assertNotIn("# CONFIG_WLAN_VENDOR_MEDIATEK is not set", text)
+        self.assertIn("# CONFIG_DRM is not set", text)
+        self.assertIn("# CONFIG_MEDIA_SUPPORT is not set", text)
+        self.assertIn("# CONFIG_ARCH_RENESAS is not set", text)
+        self.assertNotIn("# CONFIG_ARCH_MEDIATEK is not set", text)
+
+    def test_eccci_inventory_is_metadata_only_and_covers_98_files(self):
+        inventory = ROOT / "docs/modem/CUNIT-PHASE7C-ECCCI-98-FILE-INVENTORY.tsv"
+        rows = inventory.read_text().splitlines()
+        self.assertEqual(len(rows) - 1, 98)
+        self.assertIn("git_blob_sha1", rows[0])
+        self.assertIn("sha256", rows[0])
+        self.assertEqual(sum("\tGPL-2.0\t" in row for row in rows[1:]), 89)
+        self.assertIn("UNKNOWN; no file-level license/copyright statement", "\n".join(rows))
+
+    def test_module_pruner_keeps_allowlist_and_disables_other_modules(self):
+        script = ROOT / "scripts/kernel/prune-mt6990-modules.py"
+        with TemporaryDirectory() as temp:
+            temp = Path(temp)
+            config = temp / "kernel.config"
+            allow = temp / "allow.txt"
+            output = temp / "disabled.fragment"
+            config.write_text("CONFIG_GOOD=m\nCONFIG_EXTRA=m\nCONFIG_OTHER=y\n")
+            allow.write_text("GOOD\n")
+            result = subprocess.run(
+                [sys.executable, str(script), str(config), str(allow), str(output)],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            self.assertIn("disabled_modules=1", result.stdout)
+            self.assertEqual(output.read_text().splitlines()[-1], "# CONFIG_EXTRA is not set")
+
+    def test_module_pruner_rejects_missing_allowlisted_symbol(self):
+        script = ROOT / "scripts/kernel/prune-mt6990-modules.py"
+        with TemporaryDirectory() as temp:
+            temp = Path(temp)
+            config = temp / "kernel.config"
+            allow = temp / "allow.txt"
+            output = temp / "disabled.fragment"
+            config.write_text("CONFIG_GOOD=y\n")
+            allow.write_text("GOOD\n")
+            result = subprocess.run(
+                [sys.executable, str(script), str(config), str(allow), str(output)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse(output.exists())
 
 
 if __name__ == "__main__":
