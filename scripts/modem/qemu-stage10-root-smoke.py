@@ -37,6 +37,17 @@ def digest(path: Path) -> str:
     return h.hexdigest()
 
 
+def checked_file(root: Path, rel: str) -> Path:
+    current = root
+    for part in Path(rel).parts:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError(f"symlink in runtime path: {rel}")
+    if not current.is_file() or not current.resolve().is_relative_to(root):
+        raise ValueError(f"missing/out-of-root runtime file: {rel}")
+    return current
+
+
 def main() -> int:
     p = argparse.ArgumentParser()
     p.add_argument("--runtime-root", type=Path, required=True,
@@ -49,11 +60,12 @@ def main() -> int:
         p.error("runtime root must be a directory")
     bad = []
     for rel, expected in EXPECTED.items():
-        f = src / rel
-        if not f.is_file() or f.is_symlink():
-            bad.append(f"missing/non-regular: {rel}")
-        elif digest(f) != expected:
-            bad.append(f"SHA-256 mismatch: {rel}")
+        try:
+            f = checked_file(src, rel)
+            if digest(f) != expected:
+                bad.append(f"SHA-256 mismatch: {rel}")
+        except ValueError as exc:
+            bad.append(str(exc))
     if bad:
         p.error("runtime verification failed: " + "; ".join(bad))
     for tool in ("bwrap", "timeout"):
@@ -72,7 +84,7 @@ def main() -> int:
         for rel in EXPECTED:
             out = root / rel
             out.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(src / rel, out)
+            shutil.copyfile(checked_file(src, rel), out)
             out.chmod(0o700 if rel.endswith(("ld-musl-aarch64.so.1", "ccci_fsd", "ccci_rpcd_com")) else 0o600)
         emu = root / "usr/bin/qemu-aarch64-static"
         shutil.copy2(qemu, emu)
