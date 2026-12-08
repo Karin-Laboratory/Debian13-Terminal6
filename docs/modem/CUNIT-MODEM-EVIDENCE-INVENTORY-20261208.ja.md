@@ -209,3 +209,13 @@ kernelについては、public source commit `56b85307ef8b4b826c1c0172af490e2550
 候補6.18.63 kernel sourceとSDK APIの比較ではFSD state ioctl引数、legacy FS/RPC ioctl namespace、monitor node naming/lifecycleに不一致候補が見つかった。SDKはECCCI stream modeではlegacy ioctlを使わずread/write経路へ分岐するため、現kernelのversion modeとstream framingは未確定。status-node closeから`force_md_stop()`を呼ぶcandidate implementationも確認したため、read-only probeを作ったり実機nodeをopen/closeしたりしていない。Stage10 binaryのsource lineageとcurrent C Imageとのjoinがないため、結論はtarget API mismatch確定ではなく**BLOCKED**である。
 
 QEMU loader smokeはPhase 3の記録を維持し、同一試験を重複実行していない。SDKの追加による新traceはない。MD READYとLTE data-path/MED DMAは別gateとする。Attestation trust anchor、C専用bundle、実機試験の状態は変わらずBLOCKED/作成なし/NOT_TESTED。
+
+## 12. Phase 5: signed P25実体とCCCI candidate crosswalk
+
+保持済みsigned P25 `74c1c98b31cdba54f71d16f1983fbeff347bb334c5ae7d7f1353cd57f734936e`をhost-onlyで再hashし、kernel gzip section、Image、64-byte DT prefix込みのDT section、裸DTBを抽出した。既知Image `141b…8ad00`、DTB `a6be…32d91`に再一致し、private independent crypto receiptのP25/Image/DTB hashとも一致した。この結果はsigned artifact/payload identityを固めるが、kernel source identityは示さない。
+
+新たに回収したP25 `BUILD-RECEIPT.json`はsource commit `2982afea6230b0a7264fdfb7af1352ab91e330b0`を記載するが、これはTerminal6 repoのP44 runbook文書commitでありkernel source revisionではない。proto2 manufacturing receipt `1708bc…a8324`はP25 `6f6e…0820`を指しsigning NOT_EXECUTEDと記す。proto2 config `a96a…db9b9`、Module.symvers `a617…c026`、build log `96ed…657f`もsigned payloadへ結合できない。Proto3 candidate treeも別hash/config/DTBであり流用しない。exact source archive `5ef5…c211`とprivate recipe objectはNOT_FOUND。
+
+RG620T SDK source inspectionでFSD/RPCのstream mode分岐を具体化した: `/sys/kernel/ccci/version`最初のbyteを読み、MD1 ECCCI/EDSDA/ECCCI_FSMでstream read/write、その他はlegacy GET_INDEX/SEND ioctlを選ぶ（MD4は常時stream）。candidate Linux 6.18.63 kernelではGET_MD_STATE handlerがpointerへput_userし、SDK FSD sourceはarg=0を渡しreturn値をstateとして解釈する。またcandidate monitorは単独openのみ許しclose時にforce_md_stopを呼ぶ。CCCI filesとhash、ioctl values、struct sizes、ライフサイクルを[Phase 5 P25/CCCI report](CUNIT-MODEM-PHASE5-P25-CCCI-20261208.ja.md)へ記録した。candidate treeとsigned Imageは未結合のためtarget compatibilityはPARTIAL/BLOCKEDのまま。
+
+vendor-free案はREADY前にはread-only event/state consumerに限定する設計とし、exact ABIおよび非破壊close契約を確認するまでコードを追加しない。CCCI initialization/start/MD READY、SIM、registration、PDN、CCMNI、IPv4/IPv6、5G NSA/SAを別々のgateとし、MED DMA/DPMAIFは証拠なくREADY必須にしない。権利・trust anchor、C bundle/device action判定は変わらない。
