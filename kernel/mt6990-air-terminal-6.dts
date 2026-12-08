@@ -1,18 +1,69 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * Air Terminal 6 DTS development skeleton.
- *
- * This metadata-only tree is intentionally non-bootable: no memory map,
- * reserved-memory, CPU, interrupt controller, clock, pinctrl, storage, network,
- * PCIe, modem, or peripheral nodes are asserted. An exact, rights-cleared
- * MT6990 SoC description and authoritative board source are still required.
- * Do not use this DTB for hardware.
+ * Independently authored Air6 / MT6990 board source candidate.
+ * Provenance source: Karin-Laboratory/openwrt-terminal-6 commit
+ * c345f199f2bb00c63ec4dd5d91a39df01852fbf7, board/mt6990-air-terminal-6.dts
+ * (see docs/modem/CUNIT-PHASE7B-MT6990-KERNEL-20261208.ja.md).
+ * Compile-only candidate: NOT a complete or boot-validated board description.
+ * Unverified resource consumers remain disabled in the source candidate.
  */
 /dts-v1/;
 
+#include "mt6990.dtsi"
+
 / {
-	model = "SoftBank Air Terminal 6 (non-bootable research skeleton)";
+	model = "SoftBank Air Terminal 6 (research candidate)";
 	compatible = "softbank,air-terminal-6", "mediatek,mt6990";
-	#address-cells = <2>;
-	#size-cells = <2>;
+
+	aliases {
+		serial0 = &uart0;
+		mmc0 = &mmc0;
+		mmc1 = &mmc1;
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
+	};
 };
+
+/* UART was observed from the host; board power/pinctrl still require audit. */
+&uart0 {
+	status = "okay";
+};
+
+/* Ethernet topology candidate; do not enable until provider/source audit passes. */
+&eth {
+	mediatek,ethsys = <&ethsys>;
+	mediatek,sgmiisys = <&sgmiisys0>, <&sgmiisys1>;
+	#address-cells = <1>;
+	#size-cells = <0>;
+	status = "disabled";
+
+	gmac0: mac@0 {
+		compatible = "mediatek,eth-mac";
+		reg = <0>;
+		status = "disabled";
+	};
+
+	gmac1: mac@1 {
+		compatible = "mediatek,eth-mac";
+		reg = <1>;
+		phy-mode = "2500base-x";
+		status = "disabled";
+	};
+
+	mdio: mdio-bus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		switch@1f {
+			compatible = "mediatek,mt7531";
+			reg = <31>;
+			status = "disabled";
+		};
+	};
+};
+
+&sgmiisys0 { status = "disabled"; };
+&sgmiisys1 { status = "disabled"; };
+&mmc0 { status = "disabled"; };
+&mmc1 { status = "disabled"; };

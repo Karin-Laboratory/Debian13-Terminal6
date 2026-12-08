@@ -1,0 +1,14 @@
+From: Karin Laboratory <28622010+Karin-Laboratory@users.noreply.github.com>
+Subject: [PATCH] arm64: dts: mediatek: register Air6 source candidates
+SPDX-License-Identifier: GPL-2.0-only
+
+Register the independently authored conservative DTS candidate and its
+separate opt-in Ethernet experiment for syntax/build checks only.
+
+--- a/arch/arm64/boot/dts/mediatek/Makefile
++++ b/arch/arm64/boot/dts/mediatek/Makefile
+@@ -1,2 +1,4 @@
+ # SPDX-License-Identifier: GPL-2.0
++dtb-y += mt6990-air-terminal-6.dtb
++dtb-y += mt6990-air-terminal-6-ethernet-test.dtb
+ dtb-$(CONFIG_ARCH_MEDIATEK) += mt2712-evb.dtb
