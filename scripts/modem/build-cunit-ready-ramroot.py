@@ -16,6 +16,12 @@ from pathlib import Path, PurePosixPath
 import shutil
 import tarfile
 import tempfile
+import uuid
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from attestation import (validate_provenance_payload, validate_rights_payload,
+                         verify_attestation)
 
 ARCHIVE_SHA256 = "f4b80438958896710661bae9d66154a629386af3b84f2f4d7d6b0b5bf357ea7d"
 KERNEL = "6.18.63-debian-t6-proto2"
@@ -64,37 +70,80 @@ def checked_file(root: Path, rel: str) -> Path:
     return current
 
 
-def validate_evidence(rights: dict, provenance: dict) -> None:
-    expected_rights = {
-        "target_unit": "C",
-        "source_archive_sha256": ARCHIVE_SHA256,
-        "permission_scope": "local_execution_and_local_test",
-    }
-    for key, value in expected_rights.items():
-        if rights.get(key) != value:
-            raise ValueError(f"rights evidence {key} must equal {value!r}")
-    for key in ("rights_basis", "evidence_reference", "reviewed_by"):
-        if not isinstance(rights.get(key), str) or not rights[key].strip():
-            raise ValueError(f"rights evidence requires nonempty {key}")
+def validate_evidence(args: argparse.Namespace) -> None:
+    rights = verify_attestation(args.rights_attestation, args.rights_signature,
+                                args.rights_public_key, args.trust_anchors,
+                                expected_kind="rights", archive_sha256=ARCHIVE_SHA256)
+    provenance = verify_attestation(args.provenance_attestation, args.provenance_signature,
+                                    args.provenance_public_key, args.trust_anchors,
+                                    expected_kind="provenance", archive_sha256=ARCHIVE_SHA256)
+    validate_rights_payload(rights, ARCHIVE_SHA256)
+    validate_provenance_payload(provenance, ARCHIVE_SHA256)
+    if rights.get("permission_scope") != "local_execution_and_local_test":
+        raise ValueError("rights permission_scope does not authorize local execution/test")
+    if provenance.get("kernel_release") != KERNEL:
+        raise ValueError("provenance kernel release does not match target")
+    if provenance.get("source_archive_sha256") != SOURCE_SHA256:
+        raise ValueError("provenance source archive hash does not match target receipt")
+    if provenance.get("kernel_config_sha256") != CONFIG_SHA256:
+        raise ValueError("provenance kernel config hash does not match target receipt")
 
-    expected_provenance = {
-        "target_unit": "C",
-        "kernel_release": KERNEL,
-        "source_archive_sha256": SOURCE_SHA256,
-        "config_sha256": CONFIG_SHA256,
-        "image_source_joined": True,
-        "ccci_api_review_complete": True,
-    }
-    for key, value in expected_provenance.items():
-        if provenance.get(key) != value:
-            raise ValueError(f"C provenance {key} must equal {value!r}")
+
+def fsync_directory(path: Path) -> None:
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def validate_bundle(path: Path, expected_files: list[dict]) -> dict:
+    with tarfile.open(path, "r:gz") as tf:
+        members = {m.name: m for m in tf.getmembers()}
+        manifest_member = members.get("READY-CORE-MANIFEST.json")
+        if manifest_member is None or not manifest_member.isfile():
+            raise ValueError("completed bundle has no regular manifest")
+        manifest_data = tf.extractfile(manifest_member)
+        if manifest_data is None:
+            raise ValueError("cannot reread completed bundle manifest")
+        manifest = json.load(manifest_data)
+        if manifest.get("files") != expected_files:
+            raise ValueError("completed bundle manifest file list mismatch")
+        expected_names = {"READY-CORE-MANIFEST.json", *(f["path"] for f in expected_files)}
+        actual_files = {name for name, member in members.items() if member.isfile()}
+        actual_dirs = {name for name, member in members.items() if member.isdir()}
+        expected_dirs = {str(parent) for name in expected_names
+                         for parent in PurePosixPath(name).parents if str(parent) != "."}
+        if actual_files != expected_names or actual_dirs != expected_dirs or any(
+                not (m.isfile() or m.isdir()) for m in members.values()):
+            raise ValueError("completed bundle contains missing or unexpected entries")
+        for item in expected_files:
+            stream = tf.extractfile(members[item["path"]])
+            if stream is None:
+                raise ValueError(f"cannot reread {item['path']}")
+            h = hashlib.sha256()
+            size = 0
+            for block in iter(lambda: stream.read(1024 * 1024), b""):
+                size += len(block)
+                h.update(block)
+            if h.hexdigest() != item["sha256"] or size != item["size"]:
+                raise ValueError(f"completed bundle content mismatch: {item['path']}")
+        return manifest
 
 
 def deterministic_bundle(source: Path, destination: Path) -> dict:
     source = source.resolve(strict=True)
     if not source.is_dir():
         raise ValueError("runtime root must be a directory")
-    if destination.exists():
+    parent = destination.parent.absolute()
+    if parent.exists() and parent.is_symlink():
+        raise ValueError("output parent must not be a symlink")
+    parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    parent = parent.resolve(strict=True)
+    if not parent.is_dir():
+        raise ValueError("output parent must be a directory")
+    destination = parent / destination.name
+    if destination.is_symlink() or destination.exists():
         raise ValueError(f"refusing to overwrite existing output: {destination}")
     manifest_files = []
     with tempfile.TemporaryDirectory(prefix="cunit-ready-root-") as tmp:
@@ -115,6 +164,14 @@ def deterministic_bundle(source: Path, destination: Path) -> dict:
             "status": "HOST_ASSEMBLED_NOT_DEVICE_TESTED",
             "target_unit": "C",
             "kernel_release": KERNEL,
+            "runtime_archive_sha256": ARCHIVE_SHA256,
+            "provenance": {
+                "kernel_image_sha256": "verified by signed provenance attestation",
+                "source_archive_sha256": SOURCE_SHA256,
+                "kernel_config_sha256": CONFIG_SHA256,
+                "build_recipe_id": "verified by signed provenance attestation",
+                "ccci_api_review": "verified complete by signed provenance attestation",
+            },
             "files": manifest_files,
             "device_nodes": [],
             "block_devices": [],
@@ -124,35 +181,72 @@ def deterministic_bundle(source: Path, destination: Path) -> dict:
         }
         (root / "READY-CORE-MANIFEST.json").write_text(
             json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        destination.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        temp_out = destination.with_suffix(destination.suffix + ".tmp")
-        with temp_out.open("wb") as raw:
-            with gzip.GzipFile(fileobj=raw, mode="wb", mtime=0, filename="") as gz:
-                with tarfile.open(fileobj=gz, mode="w|", format=tarfile.PAX_FORMAT) as tf:
-                    for item in sorted(root.rglob("*")):
-                        rel = item.relative_to(root).as_posix()
-                        info = tf.gettarinfo(str(item), arcname=rel)
-                        info.uid = info.gid = 0
-                        info.uname = info.gname = "root"
-                        info.mtime = 0
-                        if item.is_file():
-                            with item.open("rb") as data:
-                                tf.addfile(info, data)
-                        else:
-                            tf.addfile(info)
-        os.replace(temp_out, destination)
+        temp_out = parent / f".{destination.name}.{uuid.uuid4().hex}.tmp"
+        fd = os.open(temp_out, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        try:
+            raw = os.fdopen(fd, "wb")
+        except Exception:
+            os.close(fd)
+            temp_out.unlink(missing_ok=True)
+            raise
+        try:
+            with raw:
+                with gzip.GzipFile(fileobj=raw, mode="wb", mtime=0, filename="") as gz:
+                    with tarfile.open(fileobj=gz, mode="w|", format=tarfile.PAX_FORMAT) as tf:
+                        for item in sorted(root.rglob("*")):
+                            rel = item.relative_to(root).as_posix()
+                            info = tf.gettarinfo(str(item), arcname=rel)
+                            info.uid = info.gid = 0
+                            info.uname = info.gname = "root"
+                            info.mtime = 0
+                            if item.is_file():
+                                with item.open("rb") as data:
+                                    tf.addfile(info, data)
+                            else:
+                                tf.addfile(info)
+                raw.flush()
+                os.fsync(raw.fileno())
+        except BaseException:
+            temp_out.unlink(missing_ok=True)
+            raise
+        try:
+            _publish_and_verify(temp_out, destination, parent, manifest_files, manifest)
+        except BaseException:
+            temp_out.unlink(missing_ok=True)
+            raise
     return {"bundle": str(destination), "size": destination.stat().st_size, "sha256": sha256(destination), "manifest": manifest}
+
+
+def _publish_and_verify(temp_out: Path, destination: Path, parent: Path,
+                        manifest_files: list[dict], manifest: dict) -> None:
+    try:
+        os.link(temp_out, destination, follow_symlinks=False)
+    except FileExistsError as exc:
+        temp_out.unlink(missing_ok=True)
+        raise ValueError(f"refusing to overwrite existing output: {destination}") from exc
+    temp_out.unlink()
+    fsync_directory(parent)
+    checked_manifest = validate_bundle(destination, manifest_files)
+    if checked_manifest != manifest:
+        raise ValueError("completed bundle manifest differs from generated manifest")
+    fsync_directory(parent)
 
 
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--runtime-root", type=Path, required=True)
-    p.add_argument("--rights-evidence", type=Path, required=True)
-    p.add_argument("--c-provenance", type=Path, required=True)
+    p.add_argument("--rights-attestation", type=Path, required=True)
+    p.add_argument("--rights-signature", type=Path, required=True)
+    p.add_argument("--rights-public-key", type=Path, required=True)
+    p.add_argument("--provenance-attestation", type=Path, required=True)
+    p.add_argument("--provenance-signature", type=Path, required=True)
+    p.add_argument("--provenance-public-key", type=Path, required=True)
+    p.add_argument("--trust-anchors", type=Path, required=True,
+                   help="externally managed key-id to raw public-key SHA-256 pins")
     p.add_argument("--output", type=Path, required=True)
     a = p.parse_args()
     try:
-        validate_evidence(read_json(a.rights_evidence), read_json(a.c_provenance))
+        validate_evidence(a)
         result = deterministic_bundle(a.runtime_root, a.output)
     except (ValueError, OSError) as exc:
         p.error(str(exc))

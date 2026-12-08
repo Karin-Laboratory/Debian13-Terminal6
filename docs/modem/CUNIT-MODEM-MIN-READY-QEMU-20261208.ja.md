@@ -98,3 +98,59 @@ Traceから、両daemonはmusl依存を解決した後、FSDは `/dev/kmsg`、`/
 - MIPC、SIM、網登録、LTE IPv4: **NOT_TESTED**
 
 次の実機試験案はA/BまでをCの `/run` 等RAM領域で行い、FSD/RPC起動前にdaemonのmodem-side effect、C node major/minor、service既存状態、RAM内に閉じるデータ配置、UART復旧手順を確認する。DのSTARTはC用helperと稼働kernel APIの一致を証明し、READY前のRF/網登録副作用を確定した後の独立承認対象とする。今回はCに接続・転送・起動していない。
+
+## 2026-12-08 Phase 2: attestation、packer、QEMU記録の証拠状態
+
+### 署名付きattestationと外部trust anchor
+
+`scripts/modem/attestation.py` はrightsとprovenanceを別々のEd25519署名付きJSONとして検証する。正規化JSON payloadだけを署名対象とし、署名なし・改ざん・C以外のunit・対象runtime archive hash不一致・未知key id・外部pinと公開鍵fingerprint不一致を拒否する。trust anchorファイルはCLIで指定し、`key_id -> SHA-256(raw Ed25519 public key)`を持つ。公開repo内の値だけでは信頼鍵を追加できず、実運用時は管理された外部経路からpinを別途照合する必要がある。テスト鍵は各testの一時dirで生成し、fixture外に保存しない。
+
+Rights payloadにはlicense scope、local execution/test scope、根拠資料id/hash、reviewer/UTC確認日時を要求する。provenance payloadには対象C/runtime hash、kernel release、kernel image/source archive/config SHA-256、recipe id、image-source join、CCCI API review scope/result、reviewer/UTC確認日時を要求する。署名は本人/鍵によるpayload承認の真正性のみを示す。許諾の有効性、資料の実在、image/source対応やAPI判断の真実性は独立に資料とレビューで確認する。
+
+この公開checkoutには管理されたtrust anchor、rights根拠資料の実体/hash、実機kernel image hashを結び付けた有効provenance署名がない。したがって現C号機の署名検証・trust anchor・provenance gateは **BLOCKED**。bundleは作成しない。不足値は補っていない。
+
+### Packerの出力保護
+
+出力先と親ディレクトリのsymlink（danglingを含む）を拒否し、親が実directoryであることを確認する。ランダム名の同一directory一時ファイルを`O_EXCL|O_NOFOLLOW`で作成し、内容と親directoryをfsyncする。完成ファイルは`link(2)`でno-clobber公開し、既存出力との競合を拒否する。既存bundleはopen/replaceしない。公開後にtarを再読込し、manifest、許可されたpath集合、各内容のsize/hashを再検証する。異常なら既に公開された完成物は保持される（破損した可能性がある出力を自動削除・上書きしない）。
+
+### QEMU試験記録の照合
+
+`qemu-stage10-isolated-smoke.py` はarchive直読込み、`qemu-stage10-root-smoke.py` は展開済みroot tree入力の別runnerである。既存文書にある8675 bytesはisolated runner、8673 bytesはroot runnerの記録として分離する。ただし当時のprivate trace本体と実行メタデータはこの公開repoにないため、どちらの数字も現在のcheckoutから再検証できず、trace hash・実行日時・ホスト環境の実値も確定不能である。異なる試験記録として歴史値を維持し、同一試験の値として統一しない。
+
+| runner | 実行日時 | script SHA-256 | 入力archive SHA-256 | 環境 | exit | trace | syscall集計 | 限界 |
+|---|---|---|---|---|---|---|---|---|
+| `qemu-stage10-isolated-smoke.py` | 未保存（記録日 2026-12-08） | 当時値未保存 | `f4b80438958896710661bae9d66154a629386af3b84f2f4d7d6b0b5bf357ea7d` | QEMU AArch64 user-mode、bubblewrap `--unshare-all`、read-only root、private `/dev`、host network/device/block/NV/SIM/modem bindなし、有限timeout（記録） | FSD 255 / RPC 255との実行記録 | 8675 bytes（private log由来の既存記載）、SHA未保存 | ioctl/socket/connect/bind各0（既存記載、trace再集計不能） | endpointなし。255は隔離下のCCCI endpoint不在結果で、daemon成功を意味しない |
+| `qemu-stage10-root-smoke.py` | 未保存（記録日 2026-12-08） | 当時値未保存 | 展開済みtree入力。archive hashは直接取得せず | QEMU AArch64 user-mode、bubblewrap `--unshare-all`、read-only root、private `/dev`、host network/device/block/NV/SIM/modem bindなし、timeout 1秒 + harness 5秒 | FSD 255 / RPC 255との実行記録 | 8673 bytes（private log由来の既存記載）、SHA未保存 | ioctl/socket/connect/bind各0（既存記載、trace再集計不能） | endpointなし。255はdaemon機能成功ではない。入力treeからarchive provenanceは再構成できない |
+
+現在のroot runnerは実行時に10個すべてのfile hash、script hash、trace hash/size、日時、環境隔離条件、open/read/write/ioctl/socket/connect/bind集計、exit codeをsummaryへ出す。isolated runnerは別のarchive抽出試験であり、上記historic private traceとの同一性は未証明。runtime archiveが非公開でこのhostに存在しないため、今回QEMU再実行は **BLOCKED**。既存の記録値を今回実測と誤認しない。
+
+### FSD/RPC副作用台帳
+
+| 分類 | QEMU隔離環境で記録された観測 | C実機 |
+|---|---|---|
+| 読み取り | musl依存load後の初期path探索。正確な成功read内容はprivate trace再検証不可 | 未確認 |
+| 書込み | FSDがprivate `/proc/<pid>/oom_score_adj`をwrite openしようとした | 未確認 |
+| ioctl | 既存trace集計0 | 未確認 |
+| socket/connect/bind | 既存trace集計各0 | 未確認 |
+| NV関連ファイル操作 | FSD/RPC後続NV操作は観測範囲外。過去Stage6記録は同一個体RAM上data準備に言及 | 未確認。modem-side effect不明 |
+| sysfs操作 | FSD `/sys/kernel/ccci/version`探索 | 未確認 |
+| device nodeアクセス | FSD `/dev/kmsg`、`/dev/ccci_md1_sta`探索。RPC `/dev/ccci_rpc`探索 | 未確認 |
+| プロセス管理 | daemon起動と有限timeout下の終了を実施。host processへの接続なし | 未確認 |
+
+この台帳は初期隔離試験で見えた試行を記録する。daemon起動後にCCCIを介してmodem側へ届く操作・NV効果・READY/RF挙動は未確定であり、実機起動を許可する証拠ではない。
+
+### Phase 2 gate
+
+| 項目 | 判定 | 根拠 |
+|---|---|---|
+| Attestation署名検証 | BLOCKED | 検証器とsynthetic test実装。対象用署名証拠なし |
+| Trust anchor管理 | BLOCKED | 外部pin対応実装あり。管理されたpinの提供・照合なし |
+| provenance照合 | BLOCKED | fail-closed照合あり。image/source/APIの真正な対象receipt不足 |
+| packer安全性 | synthetic suite実行結果参照 | bundle作成の権利gateは未通過 |
+| QEMU再現試験 | BLOCKED | private archive/log不在、今回再実行不可 |
+| 副作用台帳 | PARTIAL | 隔離初期観測を記録。実機の副作用は未確認 |
+| 自動テスト | 実行結果参照 | `test_modem_*.py`。bundle fixtureは人工的小ファイルでvendor payloadなし |
+| C専用bundle | 作成しない | 権利/provenance gate未達 |
+| C号機実機試験 | NOT_TESTED | この作業では対象機器へ接続しない |
+
+synthetic packer suiteのPASSはruntime利用権や実機安全性の承認ではない。

@@ -38,4 +38,6 @@ The C-unit retains 160 MHz as the ordinary 6 GHz EHT capability ceiling. A separ
 
 ## Related work
 
+The host-only C-unit modem Phase 2 workstream tracks Stage10 runtime evidence, externally pinned Ed25519 attestations, and a fail-closed RAM-root packer. Its current rights/provenance and QEMU replay gates remain BLOCKED; no C-specific bundle or device trial is authorized by that status. See the [C-unit minimum READY/QEMU evidence record](docs/modem/CUNIT-MODEM-MIN-READY-QEMU-20261208.ja.md).
+
 [OpenWrt port for Terminal 6](https://github.com/Karin-Laboratory/openwrt-terminal-6)

@@ -14,6 +14,9 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from datetime import datetime, timezone
+import platform
+import re
 
 EXPECTED = {
     "lib/ld-musl-aarch64.so.1": "4bb3307ec4870e28990e402fe345f431ae8edb3b6438c25d06c029670a535319",
@@ -117,8 +120,22 @@ def main() -> int:
                 log.write(f"\n{name.upper()}_EXIT={rc}\n")
     text = a.log.read_text(encoding="utf-8", errors="replace")
     summary = {
+        "started_at_utc": datetime.now(timezone.utc).isoformat(),
+        "script_sha256": digest(Path(__file__).resolve()),
+        "runtime_archive_sha256": None,
+        "execution_environment": {
+            "host_platform": platform.platform(),
+            "python": platform.python_version(),
+            "bubblewrap": shutil.which("bwrap"),
+            "qemu": str(qemu),
+            "network_namespace": "unshare-all; no host networking",
+            "device_policy": "private /dev; no host devices or block devices",
+            "root_policy": "read-only root; private tmpfs /tmp and /run",
+            "timeout_seconds": 1,
+        },
         "scope": "host-only loader/syscall smoke; no CCCI endpoints",
         "runtime_files_verified": len(EXPECTED),
+        "runtime_file_sha256": {rel: digest(checked_file(src, rel)) for rel in EXPECTED},
         "exit_codes": results,
         "trace_bytes": a.log.stat().st_size,
         "ioctl_calls": text.count("ioctl("),
@@ -126,7 +143,14 @@ def main() -> int:
         "connect_calls": text.count("connect("),
         "bind_calls": text.count("bind("),
         "private_log": str(a.log),
+        "trace_sha256": digest(a.log),
+        "syscall_counts": {
+            name: len(re.findall(rf"\b{name}\(", text))
+            for name in ("open", "openat", "read", "write", "ioctl", "socket", "connect", "bind")
+        },
+        "limitations": "QEMU user-mode early path only; no CCCI endpoint; exit 255 is expected isolation behavior, not daemon success",
     }
+    summary["runtime_archive_sha256"] = "not available: extracted-tree input"
     print(json.dumps(summary, indent=2))
     # No endpoint means early failure/timeout is expected; this harness checks
     # that the isolated invocation and loader path are reproducible.

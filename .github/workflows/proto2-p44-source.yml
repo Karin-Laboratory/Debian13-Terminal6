@@ -9,6 +9,10 @@ on:
       - 'scripts/prepare-proto2-wifi-modules.sh'
       - 'scripts/fetch-proto2-private-baseline.sh'
       - 'scripts/package-proto2-p44.py'
+      - 'scripts/modem/**'
+      - 'tests/test_modem_*.py'
+      - 'docs/modem/**'
+      - 'README.md'
       - 'tests/test_proto2_p44.py'
       - '.github/workflows/proto2-p44-source.yml'
   workflow_dispatch:
@@ -27,6 +31,10 @@ jobs:
         run: |
           python3 -m py_compile scripts/package-proto2-p44.py scripts/proto2-slot-a-success.py tests/test_proto2_p44.py
           python3 -m unittest discover -s tests -p test_proto2_p44.py -v
+      - name: Modem evidence and packer tests (synthetic fixtures only)
+        run: |
+          python3 -m py_compile scripts/modem/*.py tests/test_modem_*.py
+          python3 -m unittest discover -s tests -p 'test_modem_*.py' -v
 
   native-arm64-rootfs:
     runs-on: ubuntu-24.04-arm
