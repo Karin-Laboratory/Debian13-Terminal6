@@ -1,0 +1,7 @@
+path	identity	license	sha256	status
+Linux source archive	linux-6.18.63.tar.xz; git tag v6.18.63; commit 1cdda838e8475edf89b73ff0cc952005dd0b1fa7	GPL-2.0-only	81764a545072d160748beff4d9de2e7d95aa9f16e8261110288f067a2cc61d71	Pinned local archive; detached signature not verified (GPG public key unavailable)
+kernel/cunit-dev1.fragment	C-unit generic ARM64 config fragment	Project-authored	2861b14e0dbeb86ef36c1bd6a546f0e2df140140a8d83b87155a886245cdaf0b	Source tracked in this repository
+kernel/mt6990-air-terminal-6.dts	Non-bootable metadata-only DTS skeleton	GPL-2.0-only	d6d1c9f596ffc2e2db8a991dfdbca6079c77ec71176ccec6948a2856a9e6d3b5	No SoC/board resources; not a hardware description
+kernel/patches/0001-register-air6-source-only-dtb.patch	Register research DTS build target only	GPL-2.0-only	f4bec4a3c869625b4075c5344154ec159fc73bd9c4255df352bf3cc0ef277401	No driver or hardware changes
+Stage10/RG620T proprietary source or runtime	Not included	Unresolved proprietary rights	N/A	Excluded
+Per-unit NV/EEPROM/calibration/secrets	Not included	N/A	N/A	Excluded

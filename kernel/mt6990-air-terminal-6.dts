@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * Air Terminal 6 DTS development skeleton.
+ *
+ * This metadata-only tree is intentionally non-bootable: no memory map,
+ * reserved-memory, CPU, interrupt controller, clock, pinctrl, storage, network,
+ * PCIe, modem, or peripheral nodes are asserted. An exact, rights-cleared
+ * MT6990 SoC description and authoritative board source are still required.
+ * Do not use this DTB for hardware.
+ */
+/dts-v1/;
+
+/ {
+	model = "SoftBank Air Terminal 6 (non-bootable research skeleton)";
+	compatible = "softbank,air-terminal-6", "mediatek,mt6990";
+	#address-cells = <2>;
+	#size-cells = <2>;
+};
