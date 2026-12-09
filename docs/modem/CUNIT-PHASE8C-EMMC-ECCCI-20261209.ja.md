@@ -8,7 +8,7 @@
 
 - Phase 8Bのprivate MT6990 kernel source/buildを継承し、`6.18.63-cunit-mt6990-exp3-base`をARM64 host buildした。初回buildと`CONFIG_MMC_BLOCK_MINORS=64`を反映した差分buildはいずれもImage/modulesまでexit 0。
 - 保存済みsigned P25のSHA-256と、抽出したboard FDTのSHA-256を再確認した。FDTから再構成したP44向けDTBでMMC nodeを有効化し、DTCと対象MMC schemaの直接検証に成功した。これは新しいDTS候補であり元DTSの回収ではない。
-- P44は専用initramfsでQEMU virt上に読み取り専用`ro,noload` mountし、`/sbin/init`の存在を確認した。P44 imageの前後SHAは同じ。initを実行せず、handoff/systemd起動も試していない。
+- P44は専用initramfsでQEMU virt上に読み取り専用`ro,noload` mountし、root handoff後にsystemd PID1が`emergency.target`へ到達した。P44 imageの前後SHAは同じ。これはgeneric virt/virtio試験であり、MT6990 eMMC上の起動を証明しない。
 - ECCCI utilityの実sourceをstubなしでcompileし、通常modpostでutility moduleを生成した。33 unresolvedのうち28はこのmoduleが定義・exportし、通常module linkまで確認できた。CCMNI 3件もobject compileしたが通常modpostはkernel未export API 2件で失敗。register-dump 2件のsourceはMT6980用固定register mapで、MT6990への流用根拠がないため除外した。ECCCI全体のnormal modpostは残5件でBLOCKED。
 - C専用bundle、P25、boot signatureは作成していない。実機操作は行っていない。
 
@@ -69,7 +69,7 @@ Image/modules build logs：`logs/exp3-base-build.log` SHA `6740275dce77d58a6c9f1
 
 2026-12-09 QEMU virt試験：saved P44 raw imageを`readonly=on` virtio blockとして接続、`-nodefaults`、host network/device passthroughなし、timeout 90 s。最初の試行はhost QEMUの`efi-virtio.rom`不足でexit 1。diagnostic retryではP44 ext4 readonly mountと`/sbin/init`確認後、PID1停止によるtimeout exit 124。続くhandoff candidateは最初の`pivot_root`でEINVAL、次の試行は`noexec`によりinit exec失敗となった。`noexec`を除いた最終candidateでは`P44_SWITCH_ROOT_PASS`、systemd 257.13 PID1起動、`emergency.target`到達を確認し、root account lockedのemergency shell待ちでtimeout exit 124。最終log SHA-256 `894951aff15221545ac6da9465a490c8ab06ea215cb104a41467946a0460d0f7`、size 18140 bytes。diagnostic retry log SHA-256 `3dab4b97cb7a40e3346077cb54cd08fbf71ba6350ff37052de8232dfe52a1e72`、size 16085 bytes。P44 imageは各試験で`readonly=on`、root mountは`ro,noload`。観測したSHA before/afterは同じ`9c49552566dc882529142b37deadac2dd2603c8d032933f18a7c917808404bfe`。
 
-QEMU generic virt/virtioでのP44 readonly mount、handoff、systemd emergency target到達はPASS。これはMT6990 eMMC probe、`/dev/mmcblk0p44`での実機root選択、Air6 DTSの実機適合性を証明しない。Handoff initramfsはprivate QEMU試験candidateで、P25への組込み・容量/boot-container受入れをしていない。従ってP25候補製造条件は満たさず、P25は作成していない。
+QEMU generic virt/virtioでのP44 readonly mount、handoff、systemd emergency target到達はPASS。これはMT6990 eMMC probe、`/dev/mmcblk0p44`での実機root選択、Air6 DTSの実機適合性を証明しない。Handoff initramfsはprivate QEMU試験candidateで、P25への組込み・容量/boot-container受入れをしていない。従ってP25候補製造条件は満たさず、P25は作成していない。詳細なexp3-base受入れと署名判定は[Phase 8D report](CUNIT-PHASE8D-BOOT-ACCEPTANCE-20261209.ja.md)を参照。
 
 ## 4. ECCCI 33 symbols
 
