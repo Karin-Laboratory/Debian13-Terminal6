@@ -38,8 +38,9 @@ Binary、modules、source、logs、receiptはすべて`/home/masataka/private/cu
 | Ethernet test DTB | `a1b255b2030623164b6d881f838c0d419971c36b68cbb740c2b1782d8a9386d5` | DTC PASS |
 | P44 candidate DTB | `bf246913d1d8031c8a3df3f71a655d43e6566818fd314e6c167635586e329b84` | DTC・MMC schema PASS |
 | Diagnostic initramfs | `d7ec551660652d46e359b73d27ec182d856820330f84080e67565ea2581380a1` | QEMU readonly mount PASS、handoff未実装 |
+| Handoff test initramfs | `da4d52e88e742394c324611675ef2f2a80e28cd15b927874f3759c1df6aebd81` | QEMUでP44 switch-rootとsystemd emergency.target PASS |
 
-Image/modules build logs：`logs/exp3-base-build.log` SHA `6740275dce77d58a6c9f154ab29bca4f6cb58acff97e5595a0c1c79d632e1836`、minors=64差分build log SHA `466273dc5c14f830d9ad7afaa10108749d03b145d449efc1e36632ed31bb0dff`。42 filesの`artifacts/exp3-base/SHA256SUMS`はprivate保存。
+Image/modules build logs：`logs/exp3-base-build.log` SHA `6740275dce77d58a6c9f154ab29bca4f6cb58acff97e5595a0c1c79d632e1836`、minors=64差分build log SHA `466273dc5c14f830d9ad7afaa10108749d03b145d449efc1e36632ed31bb0dff`。52 filesの`artifacts/exp3-base/SHA256SUMS` SHA `f7f06855192317b629ed00d37683d0b9514febf46fabf2e02d92ec28b330f853`はprivate保存。
 
 18 modulesをinstallし、全18 moduleのvermagicが`6.18.63-cunit-mt6990-exp3-base SMP preempt mod_unload aarch64`と一致。`modules.dep`を生成した。Ethernet/DSA/PCS、PCIe、MT76/MT7996、cfg80211/mac80211 modulesが含まれる。これはcompile/link検証であり、実機のEthernet/Wi-Fi動作確認ではない。signed regulatory.db必須設定2項目は`y`を維持。
 
@@ -64,11 +65,11 @@ Image/modules build logs：`logs/exp3-base-build.log` SHA `6740275dce77d58a6c9f1
 
 ## 3. P44 rootfs診断
 
-`receipts/p44-readonly-diag-init.c`とbuilderでprivate initramfsを作成。static AArch64 PID1は`/dev/mmcblk0p44`またはQEMU専用`/dev/vda`だけを受け入れ、ext4を`MS_RDONLY|MS_NOSUID|MS_NODEV|MS_NOEXEC`, `noload`でmountする。`/sbin/init`の存在を検証するが実行しない。
+`receipts/p44-readonly-diag-init.c`とbuilderでprivate diagnostic initramfsを作成。static AArch64 PID1は`/dev/mmcblk0p44`またはQEMU専用`/dev/vda`だけを受け入れ、ext4を`MS_RDONLY|MS_NOSUID|MS_NODEV|MS_NOEXEC`, `noload`でmountする。`/sbin/init`の存在を確認するが実行しない。別の`p44-readonly-handoff-init.c` candidateは、systemdを実行できるよう`noexec`を外し、rootを`ro,noload,nosuid,nodev`のままmountし、`/dev`・`/proc`・`/sys`を移動、`/run`はRAM tmpfsとした後、root切替する。
 
-2026-12-09 QEMU virt試験：saved P44 raw imageを`readonly=on` virtio blockとして接続、`-nodefaults`、host network/device passthroughなし、timeout 90 s。最初の試行はhost QEMUの`efi-virtio.rom`不足でexit 1。retryではP44 ext4 mount成功、`P44_RO_MOUNT_PASS rootdev=/dev/vda init_present=1 init_executed=0 journal_replay=disabled root_handoff=not_attempted`を出力後、PID1停止によるtimeout exit 124（意図した結果）。trace log SHA-256 `3dab4b97cb7a40e3346077cb54cd08fbf71ba6350ff37052de8232dfe52a1e72`、size 16085 bytes。P44 image SHA before/afterは双方`9c49552566dc882529142b37deadac2dd2603c8d032933f18a7c917808404bfe`で不変。
+2026-12-09 QEMU virt試験：saved P44 raw imageを`readonly=on` virtio blockとして接続、`-nodefaults`、host network/device passthroughなし、timeout 90 s。最初の試行はhost QEMUの`efi-virtio.rom`不足でexit 1。diagnostic retryではP44 ext4 readonly mountと`/sbin/init`確認後、PID1停止によるtimeout exit 124。続くhandoff candidateは最初の`pivot_root`でEINVAL、次の試行は`noexec`によりinit exec失敗となった。`noexec`を除いた最終candidateでは`P44_SWITCH_ROOT_PASS`、systemd 257.13 PID1起動、`emergency.target`到達を確認し、root account lockedのemergency shell待ちでtimeout exit 124。最終log SHA-256 `894951aff15221545ac6da9465a490c8ab06ea215cb104a41467946a0460d0f7`、size 18140 bytes。diagnostic retry log SHA-256 `3dab4b97cb7a40e3346077cb54cd08fbf71ba6350ff37052de8232dfe52a1e72`、size 16085 bytes。P44 imageは各試験で`readonly=on`、root mountは`ro,noload`。観測したSHA before/afterは同じ`9c49552566dc882529142b37deadac2dd2603c8d032933f18a7c917808404bfe`。
 
-QEMU generic virt/virtioの読み取り専用mount確認であり、MT6990 eMMC probe、P44 switch_root、systemd PID1、実機起動の証明ではない。現成果物は診断用initramfsで、P44 handoff initramfsとして未完成。従ってP25候補製造条件は満たさず、P25は作成していない。
+QEMU generic virt/virtioでのP44 readonly mount、handoff、systemd emergency target到達はPASS。これはMT6990 eMMC probe、`/dev/mmcblk0p44`での実機root選択、Air6 DTSの実機適合性を証明しない。Handoff initramfsはprivate QEMU試験candidateで、P25への組込み・容量/boot-container受入れをしていない。従ってP25候補製造条件は満たさず、P25は作成していない。
 
 ## 4. ECCCI 33 symbols
 
@@ -96,9 +97,9 @@ Kconfig/Kbuildを公開/完成形に統合していない。ECCCI、FSM、CCIF�
 | MSDC driver統合 | PASS（build） | kernel built-in source、host build |
 | eMMC有効Air6 DTB | PARTIAL | DTC・対象MMC schema PASS、元DTSではなく実機probe未確認 |
 | P44 root-device条件 | PARTIAL | minors=64、QEMU `/dev/vda`判定。実MMC順序未確認 |
-| P44 initramfs / readonly mount | PARTIAL | QEMU ext4 ro,noloadとinit存在確認。handoff未実施 |
+| P44 initramfs / readonly mount / handoff | PASS（QEMU generic virt） | ext4 ro,noload、systemd PID1 emergency.target到達、P44 hash不変。MT6990 eMMC未検証 |
 | exp3-base Image/modules | PASS（host build） | Image、normal modpost、18 vermagic一致 |
-| unsigned P25候補 | BLOCKED / NOT_CREATED | handoff、資材統合受入れ未成立 |
+| unsigned P25候補 | BLOCKED / NOT_CREATED | MT6990 eMMC/root-device未確認、P25 container/容量受入れ未実施 |
 | ECCCI 33 symbol definitions | 33/33 compile | utility 28、CCMNI 3、MT6980 dump candidate 2 |
 | ECCCI consumer link | BLOCKED | normal modpost残5 |
 | ECCCI formal Kconfig/Kbuild/final Image | BLOCKED | closure未成立、base configで無効 |
