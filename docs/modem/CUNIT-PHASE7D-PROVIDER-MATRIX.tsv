@@ -1,0 +1,18 @@
+area	DTS node / compatible	Linux v6.18.63 implementation	Kconfig / source	status	blocking evidence
+CPU	arm,cortex-a55; arm,psci-1.0	ARM64 generic CPU and PSCI	CONFIG_ARM64; arch/arm64; drivers/firmware/psci	IMPLEMENTED	generic implementation only; MT6990 platform integration remains untested
+interrupt	arm,gic-v3	GICv3	CONFIG_ARM_GIC_V3; drivers/irqchip/irq-gic-v3.c	IMPLEMENTED	generic provider; board interrupt map remains candidate
+timer	arm,armv8-timer	ARM architected timer	CONFIG_ARM_ARCH_TIMER; drivers/clocksource/arm_arch_timer.c	IMPLEMENTED	generic architectural timer
+timer	mediatek,mt6990-timer / mediatek,mt6765-timer	MTK timer matches mt6765 fallback only	CONFIG_MTK_TIMER; drivers/clocksource/timer-mediatek.c	PARTIAL	fallback register behavior not verified for MT6990
+clock	mediatek,mt6990-topckgen; mt6990-apmixedsys; mt6990-vlp-cksys	No MT6990 clock provider in pinned upstream tree	drivers/clk/mediatek	MISSING	consumers cannot resolve SoC clock IDs
+clock/reset	mediatek,mt6990-infracfg-ao; pericfg*	No MT6990 reset/clock provider match	drivers/clk/mediatek; drivers/reset	MISSING	provider register map and IDs unavailable in pinned upstream tree
+pinctrl/GPIO/EINT	mediatek,mt6990-pinctrl; mediatek,mt69xx-pinctrl	No MT69xx implementation in pinned upstream tree	CONFIG_PINCTRL_MTK; CONFIG_PINCTRL_MTK_V2; drivers/pinctrl/mediatek	MISSING	vendor-derived EINT/GPIO map not rights/source-cleared
+power domain	mediatek,mt6990-scpsys	No MT6990 SCPSYS match	CONFIG_MTK_SCPSYS; drivers/pmdomain/mediatek/mtk-scpsys.c	MISSING	provider and SGMII/NETSYS domain sequencing absent
+UART	mediatek,mt6990-uart / mediatek,mt6577-uart	MTK 8250 fallback matches mt6577	CONFIG_SERIAL_8250_MTK; drivers/tty/serial/8250/8250_mtk.c	PARTIAL	no MT6990-specific compatibility review; depends on unprovided MT6990 clock/pin setup
+eMMC	mediatek,mt6990-mmc	No MT6990 MSDC compatible	CONFIG_MMC_MTK; drivers/mmc/host/mtk-sd.c	MISSING	both candidate MMC nodes remain disabled; cannot boot P44
+Ethernet NETSYS	mediatek,mt6990-netsys; mediatek,mt6990-eth	No MT6990 NETSYS/MAC match	CONFIG_NET_MEDIATEK_SOC; drivers/net/ethernet/mediatek	MISSING	Ethernet candidate enables unsupported driver binding
+SGMII/PCS	mediatek,mt6990-sgmii-phy; mediatek,mt6990-sgmiisys	No MT6990 analog PHY / PCS provider match	CONFIG_PHY_MTK_XFI_TPHY; drivers/phy/mediatek; drivers/net/pcs/pcs-mtk-lynxi.c	MISSING	needs provider, clock, power-domain, and verified init ordering
+switch	mediatek,mt7531	MT7530/MT7531 DSA support exists	CONFIG_NET_DSA_MT7530; drivers/net/dsa/mt7530.c	PARTIAL	switch driver exists; no compatible MT6990 MAC/PCS uplink path established
+PCIe host/PHY	mediatek,mt6990-pcie; mediatek,mt6990-pcie-phy	No MT6990 host or PHY match	CONFIG_PCIE_MEDIATEK_GEN3; CONFIG_PHY_MTK_PCIE; drivers/pci/controller/pcie-mediatek-gen3.c; drivers/phy/mediatek	MISSING	host clocks, resets, power domains, and PHY setup unresolved
+Wi-Fi	MT7996 over PCIe	MT76/MT7996 upstream objects built in Phase 7C	CONFIG_MT7996E; drivers/net/wireless/mediatek/mt76/mt7996	PARTIAL	PCIe host provider is missing; no MT6990 endpoint enumeration or firmware/calibration path proven
+USB	mediatek,mt6990-mtu3; mediatek,mt6990-xhci	Generic MTU3/XHCI code, no MT6990-compatible host integration	CONFIG_USB_MTU3; CONFIG_USB_XHCI_MTK	PARTIAL	both host nodes are disabled; clocks/PHY/provider compatibility unresolved
+CCCI/ECCCI	CCCI/CCIF/DPMAIF/CCMNI	No implementation in pinned upstream tree	no upstream CCCI Kconfig/source	RIGHTS_BLOCKED	external donor code has unresolved original provenance, dependencies, and C-unit resource/API match

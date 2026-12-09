@@ -42,6 +42,33 @@ class Mt6990CandidateTests(unittest.TestCase):
         self.assertIn('status = "okay";', experiment)
         self.assertIn("SGMII1", experiment)
 
+    def test_provider_matrix_marks_missing_mt6990_core_providers(self):
+        matrix = (ROOT / "docs/modem/CUNIT-PHASE7D-PROVIDER-MATRIX.tsv").read_text()
+        for compatible in (
+            "mediatek,mt6990-topckgen",
+            "mediatek,mt6990-pinctrl",
+            "mediatek,mt6990-scpsys",
+            "mediatek,mt6990-mmc",
+            "mediatek,mt6990-eth",
+            "mediatek,mt6990-pcie",
+        ):
+            with self.subTest(compatible=compatible):
+                row = next(line for line in matrix.splitlines() if compatible in line)
+                self.assertIn("MISSING", row)
+
+    def test_provider_matrix_does_not_claim_mt7996_board_integration(self):
+        matrix = (ROOT / "docs/modem/CUNIT-PHASE7D-PROVIDER-MATRIX.tsv").read_text()
+        row = next(line for line in matrix.splitlines() if line.startswith("Wi-Fi\t"))
+        self.assertIn("PARTIAL", row)
+        self.assertIn("PCIe host provider is missing", row)
+
+    def test_provider_matrix_keeps_eccci_rights_gate_closed(self):
+        matrix = (ROOT / "docs/modem/CUNIT-PHASE7D-PROVIDER-MATRIX.tsv").read_text()
+        row = next(line for line in matrix.splitlines() if line.startswith("CCCI/ECCCI\t"))
+        self.assertIn("RIGHTS_BLOCKED", row)
+        report = (ROOT / "docs/modem/CUNIT-PHASE7D-MT6990-PROVIDER-INTEGRATION-20261209.ja.md").read_text()
+        self.assertIn("コピー、適用、compileしていない", report)
+
     def test_manifest_keeps_external_inputs_outside_repository(self):
         manifest = (ROOT / "kernel/SOURCE-MANIFEST.tsv").read_text()
         self.assertIn("4f24ec8183c5495a312ec5f1109164d7b770a770", manifest)
