@@ -1,5 +1,7 @@
 # C号機 Phase 9A：Phase 8J起動候補の製造判定
 
+> **Phase 9B追記（2026-12-10）:** 本報告時点で署名前P25が未作成だった事実は変わらないが、「DTB prefixの合法な利用根拠がないためunsigned構造物も製造できない」という判断は後続実装を反映しておらず訂正する。`openwrt-terminal-6` commit `86d875801e420ce970fdb62e5942b490dec21252` の公開AOSP DT table生成器は、今回のDTBから新しい64-byte tableを生成できる。Phase 9BでPhase 8J payloadを用いた32 MiB unsigned P25を製造し、独立readback検証した。これはboot-v2 containerのhost構造PASSであり、Air6 LK受入れ、実機適合、署名承認を示さない。詳細とhashは[Phase 9B報告](CUNIT-PHASE9B-UNSIGNED-P25-20261210.ja.md)を参照。
+
 更新日: 2026-12-10
 基準commit: `08116d97ec3f544f7c688ffad7f09cee88bce1d6`
 対象kernel: `6.18.63-cunit-mt6990-exp3-sgmii8j`
