@@ -71,8 +71,6 @@
 
 &sgmiisys1 {
 	compatible = "mediatek,mt6990-sgmiisys", "syscon";
-	phys = <&air6_sgmii_phy1>;
-	phy-names = "sgmii";
 	status = "okay";
 };
 
@@ -120,5 +118,8 @@
 };
 
 &gmac1 {
+	/* The MAC consumes the SerDes PHY; the PCS remains the SGMII syscon. */
+	phys = <&air6_sgmii_phy1>;
+	phy-names = "serdes";
 	status = "okay";
 };

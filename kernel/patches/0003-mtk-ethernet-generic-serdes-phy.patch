@@ -1,0 +1,128 @@
+--- a/drivers/net/ethernet/mediatek/mtk_eth_soc.c
++++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
+@@ -21,6 +21,7 @@
+ #include <linux/interrupt.h>
+ #include <linux/pinctrl/devinfo.h>
+ #include <linux/phylink.h>
++#include <linux/phy/phy.h>
+ #include <linux/pcs/pcs-mtk-lynxi.h>
+ #include <linux/jhash.h>
+ #include <linux/bitfield.h>
+@@ -540,6 +541,11 @@
+ 					   phylink_config);
+ 	struct mtk_eth *eth = mac->hw;
+ 
++	if (mac->serdes &&
++	    (iface == PHY_INTERFACE_MODE_SGMII ||
++	     phy_interface_mode_is_8023z(iface)))
++		return phy_set_mode_ext(mac->serdes, PHY_MODE_ETHERNET, iface);
++
+ 	if (mtk_interface_mode_is_xgmii(eth, iface) &&
+ 	    mac->id != MTK_GMAC1_ID) {
+ 		mtk_m32(mac->hw, XMAC_MCR_TRX_DISABLE,
+@@ -3600,6 +3606,8 @@
+ 	return max_mtu;
+ }
+ 
++static int mtk_stop(struct net_device *dev);
++
+ static int mtk_open(struct net_device *dev)
+ {
+ 	struct mtk_mac *mac = netdev_priv(dev);
+@@ -3616,6 +3624,18 @@
+ 		return err;
+ 	}
+ 
++	if (mac->serdes) {
++		err = phy_init(mac->serdes);
++		if (err)
++			goto err_disconnect_phy;
++
++		err = phy_power_on(mac->serdes);
++		if (err) {
++			phy_exit(mac->serdes);
++			goto err_disconnect_phy;
++		}
++	}
++
+ 	/* we run 2 netdevs on the same dma ring so we only bring it up once */
+ 	if (!refcount_read(&eth->dma_refcnt)) {
+ 		const struct mtk_soc_data *soc = eth->soc;
+@@ -3624,6 +3644,10 @@
+ 
+ 		err = mtk_start_dma(eth);
+ 		if (err) {
++			if (mac->serdes) {
++				phy_power_off(mac->serdes);
++				phy_exit(mac->serdes);
++			}
+ 			phylink_disconnect_phy(mac->phylink);
+ 			return err;
+ 		}
+@@ -3680,8 +3704,11 @@
+ 
+ 			md_dst = metadata_dst_alloc(0, METADATA_HW_PORT_MUX,
+ 						    GFP_KERNEL);
+-			if (!md_dst)
+-				return -ENOMEM;
++			if (!md_dst) {
++				err = -ENOMEM;
++				mtk_stop(dev);
++				return err;
++			}
+ 
+ 			md_dst->u.port_info.port_id = i;
+ 			eth->dsa_meta[i] = md_dst;
+@@ -3699,6 +3726,10 @@
+ 	}
+ 
+ 	return 0;
++
++err_disconnect_phy:
++	phylink_disconnect_phy(mac->phylink);
++	return err;
+ }
+ 
+ static void mtk_stop_dma(struct mtk_eth *eth, u32 glo_cfg)
+@@ -3736,6 +3767,11 @@
+ 
+ 	phylink_disconnect_phy(mac->phylink);
+ 
++	if (mac->serdes) {
++		phy_power_off(mac->serdes);
++		phy_exit(mac->serdes);
++	}
++
+ 	/* only shutdown DMA if this is the last user */
+ 	if (!refcount_dec_and_test(&eth->dma_refcnt))
+ 		return 0;
+@@ -4862,6 +4898,11 @@
+ 	mac->id = id;
+ 	mac->hw = eth;
+ 	mac->of_node = np;
++	mac->serdes = devm_of_phy_optional_get(eth->dev, np, "serdes");
++	if (IS_ERR(mac->serdes)) {
++		err = PTR_ERR(mac->serdes);
++		goto free_netdev;
++	}
+ 
+ 	err = of_get_ethdev_address(mac->of_node, eth->netdev[id]);
+ 	if (err == -EPROBE_DEFER)
+--- a/drivers/net/ethernet/mediatek/mtk_eth_soc.h
++++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.h
+@@ -687,6 +687,7 @@
+ 
+ struct mtk_eth;
+ struct mtk_mac;
++struct phy;
+ 
+ struct mtk_xdp_stats {
+ 	u64 rx_xdp_redirect;
+@@ -1374,6 +1375,7 @@
+ 	struct device_node		*of_node;
+ 	struct phylink			*phylink;
+ 	struct phylink_config		phylink_config;
++	struct phy			*serdes;
+ 	struct mtk_eth			*hw;
+ 	struct mtk_hw_stats		*hw_stats;
+ 	__be32				hwlro_ip[MTK_MAX_LRO_IP_CNT];
