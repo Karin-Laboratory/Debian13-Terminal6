@@ -42,6 +42,8 @@ owner が B の LAN3 を WR9500N LAN3 へ再接続した後、WR の VLAN14 送�
 
 移設後にも B の有線 tunnel が LAN3 を通ることを確認し、2.4 GHz STA を一時停止して C の新 AP service への 6 GHz 接続を試した。B の scan は C の BSSID を -48 dBm で検出したが、認証は `status 15` で拒否され、C の hostapd は B の認証応答に ACK がなかったと記録した。この起動で TCP 再測定は実施できなかった。B の一時認証設定は削除し、2.4 GHz STA を再開して `COMPLETED`、192.168.3.22/22、reverse SSH active を確認した。無線物理条件・driver・認証処理のいずれが原因かは未確定。
 
+後続の静的照合では、hostapd 2.12 の `src/common/ieee802_11_defs.h`（SHA-256 `cfb1b7760c209b3b2d2fe60faebb2034a0e7e19574bc3f8a0f7a726eb38629ab`）は status 15 を `WLAN_STATUS_CHALLENGE_FAIL` と定義し、`src/ap/ieee802_11.c`（`917d3fbe9cc22c62ec0ffd5ce208dac4d242f0402445802913035f9d47d567e2`）は SAE Confirm の照合失敗時にこの値を応答へ設定する。一方、同ファイルの `handle_auth_cb()` は送信した認証応答が ACK されなかった場合に別途 `did not acknowledge authentication response` を記録する。この2つの表示だけでは、B が status 15 の応答を実際に受信したか、SAE Confirm の内容が不一致だったか、送信経路で失われたかを特定できない。次の切り分けには同一試行の B/C 双方の時刻付き SAE transaction と management-frame TX status が必要である。このソースは挙動解釈の参照であり、C 上の hostapd binary との製造同一性は未照合。
+
 両機の `ethtool -i` と kernel log を照合した。B は firmware build time 20260721002917、`mt7996_eeprom_2i5i6i.bin` fallback、OTP 46 bytes merge。C は 20260311120504、`mt7996_eeprom_233_2i5i6i.bin` fallback、OTP 20 bytes merge。これらは異なる組合せであり、今回の ACK 不成立の原因とは未証明。片方の firmware/EEPROM を他方へコピーしていない。
 
 試験後、A の `apclix0` 接続、隔離アドレス、試験用認証設定を削除し、A の純正 6 GHz AP を UP に復帰。C の試験用アドレスと iperf server も削除した。C の AP と A/B の既存管理経路は維持。家庭 LAN への無線ブリッジや転送は設定していない。
@@ -74,3 +76,24 @@ B/C の `/proc/config.gz` では `CONFIG_CFG80211_REQUIRE_SIGNED_REGDB=y` と `C
 ## 実施しなかった変更
 
 slot、boot、P25/P44 image、EEPROM/NV、校正値、modem、認証鍵は変更していない。C の P44 通常ファイルには AP service、hostapd binary、隔離ネットワーク設定を追加した。B の家庭 LAN からの新規 inbound 接続を作るために、家庭ルーター・firewall・VLAN の制限を緩和していない。USB の物理デバイス追加、無線の複数リンク構成は実施していない。C のみ計画的に1回再起動した。
+
+## 後続試験：B–C認証、ストレージ、KVM、管理転送
+
+この節は上記の最初の実測から進んだ事項を記す。Bの有線SSHと2.4 GHz管理トンネル、Cの有線SSHを確認してから試験した。Bに残る永続`wpa-sta6g.conf`は旧SSID・6135 MHz向けで、現在のC AP用設定ではない。Cの現行AP資格情報を表示・記録せず、一時設定をBの`/run`へ0600で配置した。Bの2.4 GHz STAを止める前に自動復旧タイマーを設定し、試験後は2.4 GHz `infra2g`の`COMPLETED`、reverse SSH active、有線SSHを確認した。
+
+|項目|新しい観測|判定|
+|---|---|---|
+|B→C 6 GHz認証|Cの現在のSAE設定を使うと、Bのwpa_supplicant 2.11は`wifi_generation=7`、SAE H2E、PMF必須で`COMPLETED`。CのAPもstationをauthorizedと表示。最初のpingは3/3だがRTT 25、537、1048 ms。|認証成立、安定通信は未達|
+|通信の連続性|B側のbeacon lossが増え、別試行では`WPA: Failed to set GTK to the driver`と`kernel reports: key not allowed`が出た。C側もTX失敗が多い。B側の一時設定、RF、driverのどれが主因か未確定。|PARTIAL|
+|短時間TCP|出力を一時的に10 dBmへ下げる試行で、B→Cのiperf3受信は3秒・1 streamで246.7 Mbps、送信側再送9。C→Bは15秒で結果が返らずtimeout。試験中の両側実効送信出力を同時記録していないため、低出力の効果や先行81.6 Mbpsとの差は判定しない。|片方向のみPASS、双方向安定性FAIL|
+|MLO|B/CのwiphyはEHT 320 MHzのMCS能力を列挙するが、通常interface combinationsは`#channels <= 1`。A純正は`#channels <= 2`。2リンクの同時association、リンク別通信量は今回も確認できず、B/Cの現構成をMLO対応済みと扱わない。|NOT_TESTED|
+|P44通常ファイルのeMMC I/O|B/C各256 MiBのO_DIRECT+fsync書込み後に読み戻し、SHA-256はいずれも`a6d72ac7690f53be6ae46ba88506bd97302a093f7108472bd9efc3cefda06484`。Bは書込み23.7 MB/s、読込み157 MB/s。Cは書込み18.7 MB/s、読込み157 MB/s。試験ファイルは削除。これは稼働ext4上の一回の逐次測定であり、電源断耐性やeMMC生性能を示さない。|読み書きPASS、耐久性NOT_TESTED|
+|PCIe/USB|B/Cとも対象endpointのPCIe negotiated linkは8.0 GT/s x2、endpoint maxも8.0 GT/s x2。root portの一部はmax 16.0 GT/s x2だが、endpoint側上限を超えて速度設定できない。BのUSB root hubは480 Mb/sと20 Gb/s x2を列挙。外部機器での帯域は未測定。|リンクPASS、実効帯域NOT_TESTED|
+|B上のKVM|Phase 8FのARM64 Image（SHA-256 `ed9d8cf21ca463d799964ffa683b0b0ee120c5458a903a164017949e4ef2876f`）とQEMU用initramfs（`93a020e0d9b83641f3472a771d629b2b92f5760121476c4c2f133d984cbb8c9b`）をBのtmpfsへ照合転送。`qemu-system-aarch64 -M virt,gic-version=3,accel=kvm -cpu host -m 512M -smp 2 -nic none`でLinux 6.18.63の起動と`Run /init as init process`まで確認。30秒の有限試験で停止。ゲストのDebian/systemd起動や持続性能は未試験。|KVM Linux guest起動PASS、systemd NOT_TESTED|
+|C管理転送|WR9500Nの`scp-c`は旧ホスト鍵aliasのため失敗した。[差分](WR9500N-C-SLOT-SCP-20261219.patch)で`ssh-c`と同じslot別固定鍵検証へ修正し、`ssh-c`事前probeには標準入力を消費しない`ssh -n`を追加。C Aの`/run`へ転送・読戻し・`cmp`成功。C B側の転送は未試験。|C AのSCP PASS|
+
+一時iperf3、QEMU guest資産、RF出力変更、認証設定、試験用IPは終了・削除または元設定へ復旧した。Bの2.4 GHz管理接続とCの6 GHz 320 MHz APは継続し、Cの送信出力表示は23 dBm。slot、起動イメージ、firmware、校正値、regulatory.dbの検証設定、モデム状態は変更していない。モデムはCCCI node列挙のみで、MD READY・SIM・通信は未証明。LED/GPIOはbrightnessの読取りのみで、実灯・信号動作は未確認。
+
+WR9500Nの管理wrapperソースはローカル`wr9500n` repositoryのcommit `2968935f185e14033216bd32f2192ae7fe1b24c6`にも保存した。このrepositoryにはGit remoteが設定されていないため、公開GitHub上の再現資料は上記の差分とこの報告書である。
+
+非公開の試験ログは`/home/masataka/private/cunit-wifi-test-20261219/`に保存。BのwpaログSHA-256 `a693a8f2d96e73c53bf0bcfbb316d680327255a1fe6666576172d7dc6d492f83`、KVM guestログ`07d416ea640a7ddc9017402a6eb52cefec665fafef6346f60dcf8345386fc99b`、短時間TCP記録`92bca5ed5d664767e35f5e05ca770a9fc126c3b8e49830a036e7a8ea841d79e9`。公開リポジトリへ生ログや認証情報は追加していない。

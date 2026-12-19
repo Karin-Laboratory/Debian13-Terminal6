@@ -1,0 +1,38 @@
+--- a/usr/local/bin/air6-connect
++++ b/usr/local/bin/air6-connect
+@@ -39,7 +39,7 @@
+       [ -r "$slotknown" ] || { echo "Missing verified C slot host-key file: $slotknown" >&2; exit 2; }
+       for slot in a b; do
+         alias="air6-c-slot-$slot"
+-        if /usr/bin/ssh -b "$source" -p "$portnum" -i "$key" \
++        if /usr/bin/ssh -n -b "$source" -p "$portnum" -i "$key" \
+           -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+           -o HostKeyAlias="$alias" -o UserKnownHostsFile="$slotknown" \
+           -o BatchMode=yes -o ConnectTimeout=3 \
+@@ -64,6 +64,26 @@
+     ;;
+   scp-*)
+     [ -r "$key" ] || { echo "Missing required target key: $key" >&2; exit 2; }
++    if [ "$unit" = c ]; then
++      slotknown=/root/.ssh/known_hosts-air6-c-slots
++      [ -r "$slotknown" ] || { echo "Missing verified C slot host-key file: $slotknown" >&2; exit 2; }
++      for slot in a b; do
++        alias="air6-c-slot-$slot"
++        if /usr/bin/ssh -n -b "$source" -p "$portnum" -i "$key" \
++          -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
++          -o HostKeyAlias="$alias" -o UserKnownHostsFile="$slotknown" \
++          -o BatchMode=yes -o ConnectTimeout=3 \
++          "$user@$host" true >/dev/null 2>&1; then
++          echo "C slot $slot selected (pinned host key verified)" >&2
++          exec /usr/bin/scp -O -P "$portnum" -i "$key" \
++            -o BindAddress="$source" -o IdentitiesOnly=yes \
++            -o StrictHostKeyChecking=yes -o HostKeyAlias="$alias" \
++            -o UserKnownHostsFile="$slotknown" "$@"
++        fi
++      done
++      echo "No C slot is reachable and authenticated with its pinned host key." >&2
++      exit 255
++    fi
+     [ -r "$known" ] || { echo "Missing verified host-key file: $known" >&2; exit 2; }
+     # OpenWrt targets commonly provide Dropbear without an SFTP subsystem.
+     # Force classic scp transport; host-key verification remains SSH strict.
