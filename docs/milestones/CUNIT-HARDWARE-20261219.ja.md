@@ -28,3 +28,13 @@ slot A、Debian 13、6.18.63-debian-t6-proto2。実機時計にずれがあり�
 所有者申告の暗室内。hostapd 2.12 をARM64向けに構築し /run 上でWPA3-SAE、PMF必須、JP、op_class 137を設定。AP-ENABLED、hostapd_cli status で state=ENABLED、ieee80211ax=1、ieee80211be=1、iw dev で AP、ch5 5975 MHz、width 320 MHz、center1 6105 MHz。iperf3 3.18 起動確認。家庭LANへのブリッジなし。
 
 測定時点で接続端末0。Bの移設先が未確定。対向側での受信、EHTネゴシエーション、実効速度は未測定。phy0 の通常のinterface combinationsは #channels <= 1、これだけでMLO可否は確定できない。複数リンクの同時確立とリンク別通信量の証拠が必要。
+
+## B号機を対向にした実通信試験
+
+所有者申告でBをWR9500N LAN3とUART-4へ移設。UARTで hostname=terminal6-debian-b、bootslot=a、kernel=6.18.63-cunit-mt6990-exp3-sgmii8j-phase9q、root=/dev/mmcblk1p44 を確認。lan3 は1 Gbps full、br-lan=192.168.3.20/24。UARTで読んだED25519 host key fingerprint SHA256:LPkpwp3G+4ezIaGwtXPcrthsNgh6GXNRQdd9EwhZ3E4 はWRの既存pinと一致。WRのVLAN14送信元192.168.3.254からBの192.168.3.20:22に限定したfirewall ruleを追加し、公開鍵SSHに成功。旧B用LAN1設定は試験に使用していない。
+
+CのAPは hostapd 2.12、6 GHz ch5、WPA3 SAE、PMF必須、JP、320 MHz。Bは wpa_supplicant 2.11 で認証完了。Cのhostapd station flags=[AUTH][ASSOC][AUTHORIZED][WMM][MFP][HE][EHT][6GHZ]。試験用10.77.77.0/30を両無線IFに一時設定し、pingは3送信2受信。iperf3 TCP 5秒ではB→Cがsender 93.9 Mbps、receiver 81.6 Mbps、再送850回。C→Bはsender 95.7 Mbps、receiver 96.9 Mbps。後者は最初の1秒に57.8 MiB、その後4秒は0 bytesで不安定。測定中にBのstation表示でrx bitrate 5765.2 Mbps、320 MHz EHT-MCS7 NSS4、tx bitrate 2882.6 Mbps、160 MHz EHT-MCS7 NSS4を確認。これらは瞬間的なPHYリンク速度でありTCP実効速度ではない。
+
+双方向のtx failedが多く、測定後は6 Mbpsに低下することがあった。Bのkernel logにはfallback EEPROMとOTPの一部mergeが記録されているが、通信不安定との因果関係は未確定。両機とも現在のiw phyは通常interface combinationsで#channels <= 1。MLOの複数リンク確立とリンク別通信量は未確認。MLO性能をPASSとしない。
+
+試験後、Bの一時supplicantと試験用IPを削除し、元のwpa-sta5g.serviceをactiveへ復帰。Cの試験用IPとiperf serverを削除。Cの6 GHz APはRAM上で継続稼働。家庭LANへの無線bridge・forwardは設定していない。BのLAN3限定SSH ruleは今後の管理経路としてWRに保存。
