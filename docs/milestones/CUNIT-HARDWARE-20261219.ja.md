@@ -38,3 +38,11 @@ CのAPは hostapd 2.12、6 GHz ch5、WPA3 SAE、PMF必須、JP、320 MHz。Bは 
 双方向のtx failedが多く、測定後は6 Mbpsに低下することがあった。Bのkernel logにはfallback EEPROMとOTPの一部mergeが記録されているが、通信不安定との因果関係は未確定。両機とも現在のiw phyは通常interface combinationsで#channels <= 1。MLOの複数リンク確立とリンク別通信量は未確認。MLO性能をPASSとしない。
 
 試験後、Bの一時supplicantと試験用IPを削除し、元のwpa-sta5g.serviceをactiveへ復帰。Cの試験用IPとiperf serverを削除。Cの6 GHz APはRAM上で継続稼働。家庭LANへの無線bridge・forwardは設定していない。BのLAN3限定SSH ruleは今後の管理経路としてWRに保存。
+
+## 純正A号機を基準とした追加比較
+
+A号機はWRのWAN側192.168.3.10へ既存の個体別SSHで接続。OpenWrt 21.02.7、Linux 5.4.238、bootslot=b。Aの6 GHz rax0 は6175 MHz、320 MHzで稼働。5 GHz rai0 は現時点のiw表示で5200 MHz、80 MHz。設定profileのEHT_ApBwは6 GHz=4、5 GHz=3だが、設定値を現時点の実際の幅と同一視しない。5 GHzのMldGroupは空、6 GHzは0。現在の純正環境で6+5 GHzの2リンクMLOが成立した証拠はない。
+
+Bの自機EEPROMは読み取り専用の自機stock rootfs_bからRAMへ配置され、SHA-256 903feeb7d4bd5d38ad333b907156f6cc4bea287d679b2ad596bc84bb7a0f4067。Cの自機EEPROMは自機stock領域からRAMへ配置され、SHA-256 22f5caa4400963ecacb840d8acb7c004260b567709b1c09c6e2309a6050d9f28。両機ともkernel logで個体のOTP calibration-free bytesをmergeした記録がある。Aの校正値はB/Cへ流用していない。自機EEPROMが全校正値を含むかと、通信品質への影響は未確定。
+
+BをAの純正6 GHz APへWPA3 SAEで接続した。iw devの接続表示はMLDとLink 2 BSSIDを示すが、観測できたリンクは6175 MHzの1本。Aのbr-lanとBの無線IFに一時IPを設定したpingは3/3成功、iperf3 TCP 5秒のB→Aはsender 442 Mbps、receiver 437 Mbps、再送29回。8秒4並列はsender 396 Mbps、receiver 384 Mbps、再送130回。Bの瞬間PHY表示はrx 10374.3 Mbps、tx 7780.7～9607.7 Mbps、320 MHz、EHT-MCS 11～12、NSS 3～4。TCP実効速度はGbpsに達していない。測定後にA/Bの試験用IP・一時supplicant・iperf serverを削除し、Bの元のwpa-sta5g.serviceをactiveへ復帰。Aの無線設定、slot、再起動は変更していない。
