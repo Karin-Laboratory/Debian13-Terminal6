@@ -22,3 +22,9 @@ slot A、Debian 13、6.18.63-debian-t6-proto2。実機時計にずれがあり�
 - FIRMWARE_SOURCE_PINNED_LINUX_FIRMWARE、PHY_REGISTERED_FROM_OWN_EEPROM。phy0 に2.4/5/6 GHz周波数、EHT managed/AP、6GHz 320MHz能力表示。wlp1s0 DOWN。無線送信、AP、MLO、帯域、再起動後の永続性は未試験。
 - Wi-Fi unit enabled/active、failed unit 1→0。管理・SSH active、再接続成功。KVM_GET_API_VERSION=12。
 - PCIe 4デバイス全て x2、幅は各上限。速度上限は1件16 GT/s、3件8 GT/s。実効帯域未測定。CPU 0-3 online、各温度の最高観測値66.116℃。周波数固定や熱保護変更なし。性能上限判定には隔離対向機でのLAN/RF負荷測定、USB実機器、長時間温度とI/O測定が必要。
+
+## 追加試験 6 GHz EHT
+
+所有者申告の暗室内。hostapd 2.12 をARM64向けに構築し /run 上でWPA3-SAE、PMF必須、JP、op_class 137を設定。AP-ENABLED、hostapd_cli status で state=ENABLED、ieee80211ax=1、ieee80211be=1、iw dev で AP、ch5 5975 MHz、width 320 MHz、center1 6105 MHz。iperf3 3.18 起動確認。家庭LANへのブリッジなし。
+
+測定時点で接続端末0。Bの移設先が未確定。対向側での受信、EHTネゴシエーション、実効速度は未測定。phy0 の通常のinterface combinationsは #channels <= 1、これだけでMLO可否は確定できない。複数リンクの同時確立とリンク別通信量の証拠が必要。
