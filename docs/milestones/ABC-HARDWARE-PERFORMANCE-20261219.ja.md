@@ -8,7 +8,7 @@
 |---|---|---|
 |A|純正 slot B、OpenWrt 21.02.7 / Linux 5.4.238。`infra2g` に 2.4 GHz STA で接続し、固定ホスト鍵の `air6-a-2g` で公開鍵 SSH 成功|移設と電源投入後にも SSH 復帰。有線ケーブルを外し、外部スイッチポートのリンクは down。2.4 GHz 管理サービスは有効。純正 6 GHz AP は 5975 MHz / 320 MHz、5 GHz AP は 5200 MHz / 80 MHz の実測。|
 |B|Debian slot A、`6.18.63-cunit-mt6990-exp3-sgmii8j-phase9q`、P44 ext4。2.4 GHz STA `infra2g` と LAN3 を併用|移設・電源投入後、192.168.3.22 の STA 接続、LAN3 の 1 Gbps full carrier、制限付き reverse SSH tunnel を確認。LAN3 から agent への ping は 3/3、STA 指定の ping も 3/3。新規 inbound SSH/ICMP は未復旧。|
-|C|Debian slot A、`6.18.63-debian-t6-proto2`、P44 ext4。WR9500N の LAN2/VLAN13 側から C の物理 LAN3 へ接続|`ssh-c` の固定ホスト鍵で接続。`terminal6-wr-ssh.service`、Wi-Fi PHY、管理 service は active。C の 6 GHz AP は RAM 上の hostapd 2.12 で稼働。AP の再起動後永続化は未試験。|
+|C|Debian slot A、`6.18.63-debian-t6-proto2`、P44 ext4。WR9500N の LAN2/VLAN13 側から C の物理 LAN3 へ接続|`ssh-c` の固定ホスト鍵で接続。`terminal6-wr-ssh.service`、Wi-Fi PHY、管理 service は active。6 GHz AP を systemd 管理に移行し、この起動で再接続・DHCP・通信を確認。再起動後は未試験。|
 
 B の `lan3` は物理キャリアあり、B→agent の有線実通信も成功した。一方 agent/A→B の新規 ICMP・TCP/22 は失敗した。agent の ARP は B の `br-lan` MAC を解決したが、B の LAN3 に作った AF_PACKET の ICMP 観測では agent からの Echo Request を確認できなかった。経路上の ACL・スイッチ処理・B 側受信処理のどこかは未特定。reverse tunnel があることを inbound SSH の成功と混同しない。移設前には B の Wi-Fi 単独 tunnel が成功していたが、移設後の自動フェイルオーバーは未試験。
 
@@ -30,11 +30,19 @@ B の `lan3` は物理キャリアあり、B→agent の有線実通信も成功
 
 試験後、A の `apclix0` 接続、隔離アドレス、試験用認証設定を削除し、A の純正 6 GHz AP を UP に復帰。C の試験用アドレスと iperf server も削除した。C の AP と A/B の既存管理経路は維持。家庭 LAN への無線ブリッジや転送は設定していない。
 
+## C号機 AP の運用化
+
+単発試験で使っていた hostapd 2.12 を、C の P44 に `/usr/local/sbin/hostapd-cunit` として配置した。binary SHA-256 は `16e091c6cfb2cc993e85cddb5f1482245d254e7b6ce483cd501fdec74eab54da`。既存の動作済み設定を `/etc/hostapd/cunit-6g.conf` に権限 0600 で配置し、認証情報は報告・GitHubへ記録していない。control socket だけ `/run/hostapd-cunit` に変更した。binary のソース製造 receipt は今回回収しておらず、再現性は別途確認が必要。
+
+`/etc/systemd/system/cunit-6g-ap.service`（SHA-256 `b2f02bcf85774e530ab9b55a4c628ab1296e75487341518ced834db9bbc79cf3`）を追加。有効化し、個体 EEPROM/OTP で PHY を登録する `terminal6-proto2-wifi.service` の後に起動する。kernel release 条件を現行版へ固定し、開始前に `iw reg set JP` を実施する。従来の手動 hostapd を停止して新 service で起動し、`AP-ENABLED`、5975 MHz / 320 MHz、service active を確認した。既存の有線 SSH は維持。
+
+`/etc/systemd/network/30-cunit-6g-ap.network`（SHA-256 `c96e98ade5db567edc1abb05f04a8b6f56c1d7736cb35bc78b33d634f956b9bf`）で AP に 10.77.79.1/24 を設定し、isolated DHCP pool を用意した。router と DNS は広告しない。実際に A の 6 GHz STA が WPA3 SAE 認証完了し、DHCP で 10.77.79.134 を取得、C へ ping 3/3 成功。検証用 A の一時認証設定・アドレスは削除した。C の IPv4/IPv6 forwarding はともに 0 であり、家庭 LAN への bridge/forward はない。service の有効化と現起動での起動は PASS、再起動後の自動復帰は NOT_TESTED。
+
 ## 優先順位と未達条件
 
 |優先|機能・個体|現状と次の具体作業|判定|
 |---|---|---|---|
-|1|B/C Wi-Fi 7 AP・実通信|C の 6 GHz 320 MHz AP と A の接続・実通信は確認。B/C 組合せは再送・失敗が多い。個体別 EEPROM/OTP の整合、mt7996 driver/firmware、TX queue/aggregation、温度を条件固定の負荷試験で切り分ける。B の 2.4 GHz STA と 6 GHz AP は現 driver の通常 interface combinations で `#channels <= 1`、同時運用は未成立。|PARTIAL|
+|1|B/C Wi-Fi 7 AP・実通信|C の 6 GHz 320 MHz AP は service 化し、A の接続・DHCP・実通信まで確認。再起動後復帰は未試験。B/C 組合せは再送・失敗が多い。個体別 EEPROM/OTP の整合、mt7996 driver/firmware、TX queue/aggregation、温度を条件固定の負荷試験で切り分ける。B の 2.4 GHz STA と 6 GHz AP は現 driver の通常 interface combinations で `#channels <= 1`、同時運用は未成立。|PARTIAL|
 |2|5+6 GHz MLO、320+160 MHz|A の 6 GHz は 320 MHzだが 5 GHz は現時点 80 MHz。A/B で MLD 表示はあったものの実証リンクは 6 GHz 1本。B/C の複数リンクを扱う driver/firmware と設定・規制条件を確認し、リンク別通信量を測る。単一リンク PHY 速度を MLO 成功としない。|NOT_TESTED（2リンク）|
 |3|Ethernet/SGMII/管理|B の LAN3 は 1 Gbps 実効ほぼ上限。C の LAN3 も carrier 1 Gbps、管理 SSH 有効。C LAN2 は carrier なしで物理配線・ポート対応が未確認。B の inbound 新規接続不達と agent→B 再送を切り分け、2.5 GbE 対向機が確保できれば eth1/SGMII 実効上限を測る。|PARTIAL|
 |4|eMMC/P44|B/C は HS400 系で 256 MiB 直接読み取り約154 MB/s。書き込み、長時間負荷、電源断耐性、rail 証拠は未評価。稼働 rootfs の raw 書き込み試験はしない。|PARTIAL|
@@ -47,4 +55,4 @@ B/C の `/proc/config.gz` では `CONFIG_CFG80211_REQUIRE_SIGNED_REGDB=y` と `C
 
 ## 実施しなかった変更
 
-slot、boot、P25/P44、EEPROM/NV、校正値、modem、認証鍵は変更していない。B の家庭 LAN からの新規 inbound 接続を作るために、家庭ルーター・firewall・VLAN の制限を緩和していない。USB の物理デバイス追加、無線の複数リンク構成、C の AP の永続化、実機電源サイクルは今回実施していない。
+slot、boot、P25/P44 image、EEPROM/NV、校正値、modem、認証鍵は変更していない。C の P44 通常ファイルには AP service、hostapd binary、隔離ネットワーク設定を追加した。B の家庭 LAN からの新規 inbound 接続を作るために、家庭ルーター・firewall・VLAN の制限を緩和していない。USB の物理デバイス追加、無線の複数リンク構成、実機電源サイクルは今回実施していない。
