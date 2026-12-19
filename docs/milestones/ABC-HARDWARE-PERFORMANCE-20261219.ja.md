@@ -1,0 +1,50 @@
+# A/B/C号機 ハードウェア性能と未達項目（2026-12-19）
+
+この記録は agent-101-vm からの実測と、[C号機の先行実測](CUNIT-HARDWARE-20261219.ja.md)を区別する。時刻は作業ホスト基準。機器の時計にはずれがある。通信速度は `iperf3` の TCP 実効速度であり、`iw` の PHY 表示や公称リンク速度ではない。暗室内での所有者試験。個体ごとの EEPROM/OTP、JP 規制データの署名検証を維持し、校正値の流用や規制設定の緩和は行っていない。
+
+## 現在の起動・管理経路
+
+|個体|起動・管理経路|確認範囲|
+|---|---|---|
+|A|純正 slot B、OpenWrt 21.02.7 / Linux 5.4.238。`infra2g` に 2.4 GHz STA で接続し、固定ホスト鍵の `air6-a-2g` で公開鍵 SSH 成功|移設と電源投入後にも SSH 復帰。有線ケーブルを外し、外部スイッチポートのリンクは down。2.4 GHz 管理サービスは有効。純正 6 GHz AP は 5975 MHz / 320 MHz、5 GHz AP は 5200 MHz / 80 MHz の実測。|
+|B|Debian slot A、`6.18.63-cunit-mt6990-exp3-sgmii8j-phase9q`、P44 ext4。2.4 GHz STA `infra2g` と LAN3 を併用|移設・電源投入後、192.168.3.22 の STA 接続、LAN3 の 1 Gbps full carrier、制限付き reverse SSH tunnel を確認。LAN3 から agent への ping は 3/3、STA 指定の ping も 3/3。新規 inbound SSH/ICMP は未復旧。|
+|C|Debian slot A、`6.18.63-debian-t6-proto2`、P44 ext4。WR9500N の LAN2/VLAN13 側から C の物理 LAN3 へ接続|`ssh-c` の固定ホスト鍵で接続。`terminal6-wr-ssh.service`、Wi-Fi PHY、管理 service は active。C の 6 GHz AP は RAM 上の hostapd 2.12 で稼働。AP の再起動後永続化は未試験。|
+
+B の `lan3` は物理キャリアあり、B→agent の有線実通信も成功した。一方 agent/A→B の新規 ICMP・TCP/22 は失敗した。agent の ARP は B の `br-lan` MAC を解決したが、B の LAN3 に作った AF_PACKET の ICMP 観測では agent からの Echo Request を確認できなかった。経路上の ACL・スイッチ処理・B 側受信処理のどこかは未特定。reverse tunnel があることを inbound SSH の成功と混同しない。移設前には B の Wi-Fi 単独 tunnel が成功していたが、移設後の自動フェイルオーバーは未試験。
+
+## 新たに実測した性能
+
+|経路|条件|送信側→受信側|実効速度・状態|
+|---|---|---|---|
+|A→C 6 GHz|A 純正 `apclix0`、C hostapd 2.12、5975 MHz、320 MHz、WPA3 SAE/PMF、隔離 10.77.79.0/30、TCP 8秒・4並列|A→C|receiver **835.6 Mbps**、再送 0。ping 3/3。|
+|C→A 6 GHz|同じリンク、`iperf3 -R`|C→A|receiver **458.3 Mbps**、再送 192。C の station 表示は TX 2594 Mbps / RX 5765 Mbps の瞬間 PHY 値で、実効値ではない。|
+|A の 6 GHz AP を一時停止|A の 2.4 GHz 管理を維持、6 GHz STA は接続継続|A→C、C→A|receiver 578.2 / 512.3 Mbps。単一試験では共存 AP が原因と判断できず、A の AP を復帰。|
+|B LAN3→agent|B の `br-lan`、1 Gbps full、TCP 8秒・4並列|B→agent|receiver **939.5 Mbps**、再送 11。|
+|agent→B LAN3|B が開始した `iperf3 -R`|agent→B|receiver **939.1 Mbps**、再送 1429。通信自体は成立するが再送の原因は未解析。|
+|B 2.4 GHz STA→agent|`--bind-dev wlp1s0`、TCP 8秒|B→agent|receiver **135.9 Mbps**、再送 0。|
+|agent→B 2.4 GHz STA|B が開始した `iperf3 -R`、同じ interface 指定|agent→B|receiver **116.6 Mbps**、再送 3。|
+|C eMMC 読み取り|`dd if=/dev/mmcblk1 of=/dev/null bs=4M count=64 iflag=direct`、読み取りのみ|256 MiB|1.748 秒、約 **153.6 MB/s**。キャッシュ条件と持続性能は未評価。|
+|B eMMC 読み取り|同じ読み取り試験|256 MiB|1.742 秒、約 **154.1 MB/s**。|
+
+先行試験では B→C の 6 GHz TCP が 81.6 Mbps、C→B が 96.9 Mbps と不安定で、B→純正 A は 437 Mbps だった。今回 A→C が 835.6 Mbps まで達したため、C の AP が常に 100 Mbps 未満という仮説は棄却できる。ただし C→A も 458.3 Mbps に留まり、C の送信失敗カウンタは多い。B/C 組合せでの不安定さは対向機、ドライバ、チャネル、校正のどれに由来するか未確定。単発値を最高持続性能としない。
+
+試験後、A の `apclix0` 接続、隔離アドレス、試験用認証設定を削除し、A の純正 6 GHz AP を UP に復帰。C の試験用アドレスと iperf server も削除した。C の AP と A/B の既存管理経路は維持。家庭 LAN への無線ブリッジや転送は設定していない。
+
+## 優先順位と未達条件
+
+|優先|機能・個体|現状と次の具体作業|判定|
+|---|---|---|---|
+|1|B/C Wi-Fi 7 AP・実通信|C の 6 GHz 320 MHz AP と A の接続・実通信は確認。B/C 組合せは再送・失敗が多い。個体別 EEPROM/OTP の整合、mt7996 driver/firmware、TX queue/aggregation、温度を条件固定の負荷試験で切り分ける。B の 2.4 GHz STA と 6 GHz AP は現 driver の通常 interface combinations で `#channels <= 1`、同時運用は未成立。|PARTIAL|
+|2|5+6 GHz MLO、320+160 MHz|A の 6 GHz は 320 MHzだが 5 GHz は現時点 80 MHz。A/B で MLD 表示はあったものの実証リンクは 6 GHz 1本。B/C の複数リンクを扱う driver/firmware と設定・規制条件を確認し、リンク別通信量を測る。単一リンク PHY 速度を MLO 成功としない。|NOT_TESTED（2リンク）|
+|3|Ethernet/SGMII/管理|B の LAN3 は 1 Gbps 実効ほぼ上限。C の LAN3 も carrier 1 Gbps、管理 SSH 有効。C LAN2 は carrier なしで物理配線・ポート対応が未確認。B の inbound 新規接続不達と agent→B 再送を切り分け、2.5 GbE 対向機が確保できれば eth1/SGMII 実効上限を測る。|PARTIAL|
+|4|eMMC/P44|B/C は HS400 系で 256 MiB 直接読み取り約154 MB/s。書き込み、長時間負荷、電源断耐性、rail 証拠は未評価。稼働 rootfs の raw 書き込み試験はしない。|PARTIAL|
+|5|PCIe/MT7996・USB|C の PCIe 接続幅は以前 x2 を確認。B USB は xHCI root hub 480 Mbps と 20 Gbps/x2 が列挙するが、外部速度試験用デバイスなし。A も USB root hub のみ。実機器を用いた転送と継続負荷で別途測定。|PARTIAL|
+|6|CPU/KVM/熱・電力|B/C 4 CPU online。C に `/dev/kvm`、API version 12、B にも device node。guest 負荷、cpufreq/thermal の持続性能、消費電力は未測定。保護機構や周波数上限を変更せずに測定する。|PARTIAL|
+|7|LED/GPIO・周辺機能|C LED 6件列挙。実灯、GPIO、USB外設、UARTの最大性能は未実測。破壊的な入出力や未確認 pinmux を適用せず、仕様と物理観測が必要。|NOT_TESTED|
+|8|モデム/CCCI/セルラー|CCMNI node の列挙は MD READY、SIM、LTE/5G通信の証明ではない。ECCCI の未解決 provider と vendor FSD/RPC/NVRAM の権利・API 互換を別工程で解決し、正規手順で段階試験する。|BLOCKED|
+
+B/C の `/proc/config.gz` では `CONFIG_CFG80211_REQUIRE_SIGNED_REGDB=y` と `CONFIG_CFG80211_USE_KERNEL_REGDB_KEYS=y` を両方確認し、`iw reg get` は JP/DFS-JP。A の純正値を B/C にコピーしていない。今回の測定は RF 出力や規制 DB の保護設定を変更していない。
+
+## 実施しなかった変更
+
+slot、boot、P25/P44、EEPROM/NV、校正値、modem、認証鍵は変更していない。B の家庭 LAN からの新規 inbound 接続を作るために、家庭ルーター・firewall・VLAN の制限を緩和していない。USB の物理デバイス追加、無線の複数リンク構成、C の AP の永続化、実機電源サイクルは今回実施していない。
