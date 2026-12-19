@@ -7,7 +7,7 @@
 |個体|起動・管理経路|確認範囲|
 |---|---|---|
 |A|純正 slot B、OpenWrt 21.02.7 / Linux 5.4.238。`infra2g` に 2.4 GHz STA で接続し、固定ホスト鍵の `air6-a-2g` で公開鍵 SSH 成功|移設と電源投入後にも SSH 復帰。有線ケーブルを外し、外部スイッチポートのリンクは down。2.4 GHz 管理サービスは有効。純正 6 GHz AP は 5975 MHz / 320 MHz、5 GHz AP は 5200 MHz / 80 MHz の実測。|
-|B|Debian slot A、`6.18.63-cunit-mt6990-exp3-sgmii8j-phase9q`、P44 ext4。2.4 GHz STA `infra2g` と LAN3 を併用|移設・電源投入後、STA 接続、LAN3 の 1 Gbps full carrier、制限付き reverse SSH tunnel を確認。LAN3 と STA から agent への ping は各 3/3。ただし後述の tunnel 転送先変更後は root 公開鍵認証が拒否され、現在の遠隔 root シェルは未復旧。|
+|B|Debian slot A、`6.18.63-cunit-mt6990-exp3-sgmii8j-phase9q`、P44 ext4。2.4 GHz STA `infra2g` と LAN3 を併用|最初の家庭 LAN 接続では LAN3 の 1 Gbps full carrier と制限付き reverse SSH tunnel を確認。後に owner が LAN3 を WR9500N LAN3 へ移し、固定済み host key と既存公開鍵で有線 root SSH 成功。agent 側の reverse tunnel は独立した2.4 GHz STA を通り、両経路で同時に root SSH 成功。|
 |C|Debian slot A、`6.18.63-debian-t6-proto2`、P44 ext4。WR9500N の LAN2/VLAN13 側から C の物理 LAN3 へ接続|`ssh-c` の固定ホスト鍵で接続。6 GHz AP の systemd 管理、再起動後の自動復帰、A の再認証・DHCP・通信を確認。|
 
 B の `lan3` は物理キャリアあり、B→agent の有線実通信も成功した。一方 agent/A→B の新規 ICMP・TCP/22 は失敗した。agent の ARP は B の `br-lan` MAC を解決したが、B の LAN3 に作った AF_PACKET の ICMP 観測では agent からの Echo Request を確認できなかった。経路上の ACL・スイッチ処理・B 側受信処理のどこかは未特定。reverse tunnel があることを inbound SSH の成功と混同しない。移設前には B の Wi-Fi 単独 tunnel が成功していたが、移設後の自動フェイルオーバーは未試験。
@@ -18,7 +18,9 @@ B の `br-lan` には固定 192.168.3.20/24 と DHCP の同アドレス /22 が�
 
 LAN3を管理者権限で一時 down にする試験では、復帰 timer で LAN3 は再び UP になったが、既存 reverse SSH 接続は試験中に Wi-Fi へ自動切替できなかった。`ignore_routes_with_linkdown=0` だったため、LAN3 down 後にも経路選択が有線に残る可能性を検討し、同設定を 1 にした再試験で `ip route get 192.168.0.8` が `wlp1s0`、送信元 192.168.3.22 へ切り替わることを記録した。経路選択の改善と SSH セッション復旧は別の判定である。
 
-その後、B の reverse SSH service の転送先を自機 LAN アドレスから loopback へ変え、ServerAlive の時間を短縮した。しかし、トンネル越しの root 公開鍵認証は署名付き認証段階で拒否された。B の元の service 定義は機内に `air6-b-reverse-ssh.service.pre-failover` として保存されている。agent-101-vm の鍵と WR9500N の既存 B 用鍵の両方で認証拒否を確認した。転送先以外を同一にしても、loopback からの認証条件が異なる可能性がある。**現在 B への遠隔 root シェルは復旧していない。** B の物理 LAN3 は timer で UP に戻ったが、service 設定を戻すには B の UART 管理経路が必要。A/C の管理経路と B の slot/起動イメージは変更していない。
+その後、B の reverse SSH service の転送先を自機 LAN アドレスから loopback へ変え、ServerAlive の時間を短縮した。しかし、トンネル越しの root 公開鍵認証は署名付き認証段階で拒否された。agent-101-vm の鍵と WR9500N の既存 B 用鍵の両方で拒否を確認。原因の詳細は未確定で、この変更は回帰だった。
+
+owner が B の LAN3 を WR9500N LAN3 へ再接続した後、WR の VLAN14 送信元 192.168.3.254 から B の 192.168.3.20:22 へ、UART 由来の固定ホスト鍵 fingerprint `SHA256:LPkpwp3G+4ezIaGwtXPcrthsNgh6GXNRQdd9EwhZ3E4` と WR 内の既存鍵で root SSH 成功。元の service 定義を保存済み backup（SHA-256 `94e8bf810cf9f9253adbeb8038fbb2b75670162fffee2b6fd8e149a7fd49543f`）から復元し、試験用 sysctl 設定を削除、reverse SSH を再起動。agent の `air6-b-2g` も復旧した。B から agent への tunnel の接続元は 192.168.3.22、route は `wlp1s0`。WR の `/usr/local/bin/ssh-b-lan3`（SHA-256 `ea5ff785daf26a836293de03e6495f9715918607105c40c8a134fe7301b209f9`）からは VLAN14 の有線 root SSH。両経路を同時に確認した。B の slot/起動イメージは変更していない。
 
 ## 新たに実測した性能
 
@@ -60,7 +62,7 @@ C を計画的に再起動した。新 boot ID `3a5eafd3-f7d5-4ec5-aea7-828e49bc
 |---|---|---|---|
 |1|B/C Wi-Fi 7 AP・実通信|C の 6 GHz 320 MHz AP は service 化し、再起動後のA接続・DHCP・通信まで確認。B/C 組合せは認証ACK不成立と再送・失敗が多い。個体別 EEPROM/OTP、mt7996 driver/firmware、TX queue/aggregationを条件固定の負荷試験で切り分ける。B の 2.4 GHz STA と 6 GHz AP は現 driver の通常 interface combinations で `#channels <= 1`、同時運用は未成立。|PARTIAL|
 |2|5+6 GHz MLO、320+160 MHz|A の 6 GHz は 320 MHzだが 5 GHz は現時点 80 MHz。A/B で MLD 表示はあったものの実証リンクは 6 GHz 1本。B/C の複数リンクを扱う driver/firmware と設定・規制条件を確認し、リンク別通信量を測る。単一リンク PHY 速度を MLO 成功としない。|NOT_TESTED（2リンク）|
-|3|Ethernet/SGMII/管理|B の LAN3 は 1 Gbps 実効ほぼ上限だが、現在は reverse SSH の loopback 認証拒否により遠隔 root シェルを失っている。UARTから元 service に戻すことを最優先。C の LAN3 は carrier 1 Gbps、管理 SSH 有効。C LAN2 は carrier なしで物理配線・ポート対応が未確認。2.5 GbE 対向機が確保できれば実効上限を測る。|PARTIAL / B管理BLOCKED|
+|3|Ethernet/SGMII/管理|B の LAN3 は家庭 LAN 接続時に 1 Gbps 実効ほぼ上限。現在は WR9500N LAN3 有線 SSH と独立した2.4 GHz tunnel SSH の両方が成功。C の LAN3 は carrier 1 Gbps、管理 SSH 有効。C LAN2 は carrier なしで物理配線・ポート対応が未確認。2.5 GbE 対向機が確保できれば実効上限を測る。|管理PASS / 帯域PARTIAL|
 |4|eMMC/P44|B/C は短時間 256 MiB のほか、1 GiB 直接読み取りも実施。B 約142.6 MB/s、C 約156.5 MB/s。書き込み、電源断耐性、rail 証拠は未評価。稼働 rootfs の raw 書き込み試験はしない。|PARTIAL|
 |5|PCIe/MT7996・USB|C の PCIe 接続幅は以前 x2 を確認。B USB は xHCI root hub 480 Mbps と 20 Gbps/x2 が列挙するが、外部速度試験用デバイスなし。A も USB root hub のみ。実機器を用いた転送と継続負荷で別途測定。|PARTIAL|
 |6|CPU/KVM/熱・電力|B/C 4 CPU online。C に `/dev/kvm`、API version 12、B にも device node。B の QEMU 10.0.13 で `virt,accel=kvm` の停止状態の VM を3秒間保持できた。guest OS 起動・負荷、cpufreq/thermal の持続性能、消費電力は未測定。保護機構や周波数上限を変更せずに測定する。|PARTIAL|
