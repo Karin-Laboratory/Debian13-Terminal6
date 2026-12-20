@@ -25,7 +25,7 @@ BをAP、CをSTAへ反転したch40 HE80試験では、**STA→APが66.9 Mbps、
 
 ## 実施した設定
 
-C Debianの起動時5 GHzテンプレートと生成済みprofileの双方を、ch100・VHT80・JP DFS、`ieee80211ax=0`、VHT中心ch106に更新した。SSID、パスフレーズ、暗号、JP規制、署名済みregdb、EEPROM/OTP、P25/P44、Bの永続設定は変更していない。更新前の2ファイルはCのroot専用領域に保全した。`terminal6-ap-provision.service`を再実行し、生成済みprofileが更新後のSHA-256を維持することを確認した。
+C DebianのP44にある起動時5 GHzテンプレートと生成済みprofileの双方を、ch100・VHT80・JP DFS、`ieee80211ax=0`、VHT中心ch106に更新した。SSID、パスフレーズ、暗号、JP規制、署名済みregdb、EEPROM/OTP、P25、Bの永続設定は変更していない。更新前の2ファイルはCのroot専用領域に保全した。`terminal6-ap-provision.service`を再実行し、生成済みprofileが更新後のSHA-256を維持することを確認した。
 
 5 GHzは切替式AP `cunit-ap@5g.service` のprofileであり、通常起動の6 GHz APを置換していない。受入試験で5 GHzを一時起動し、終了後はCの通常6 GHz AP、Bの2.4 GHz管理と逆SSHを復旧した。一時資格情報をBのRAMから削除した。5 GHz/6 GHz同時AP動作と再起動後の5 GHz切替試験は未実施。
 
