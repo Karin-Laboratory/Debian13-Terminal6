@@ -38,7 +38,7 @@ A の AP 鍵を B へ一時共有する対照試験は自動承認審査が拒�
 - B–C 6 GHz SAE 接続と TCP 実通信：PASS。
 - 双方向 600 Mbps：FAIL（B→C が最大 393.7 Mbps）。
 - B 2.4 GHz と 6 GHz の同時管理：BLOCKED（現ドライバは一 PHY・一チャネル制約）。
-- B の RAM 限定 firmware 比較：結果回収待ち。B 管理復旧が最優先。
+- B の RAM 限定 firmware 比較：未実施。module再ロードの依存解決に失敗し、測定前に終了した。
 - MLO / 320 MHz / B–C 同時二帯域：NOT_TESTED。
 
 ### 非公開測定ファイルの照合値
@@ -52,5 +52,10 @@ A の AP 鍵を B へ一時共有する対照試験は自動承認審査が拒�
 | zero-copy B→C | `c43afbc0160d6b48a899770eb779a2ce9e0c7b96a5cc28867a514e970dac9bcf` |
 | zero-copy C→B | `bb460b62418ec4c52476b33d3ed766e5955fd4517529ee4e983bd843375aca21` |
 | 8 MiB window B→C | `3f6eacc38e0540db2ad40f80277c3fe4d4d6f42aa5059930ef6e48677887fea0` |
+
+
+## RAM限定firmware試験の結果回収
+
+保存済み試験ログでは、`mt76.ko` の `Unknown symbol` により測定前に終了した。journalには `ieee80211_*` 未解決symbolがあり、`modules.dep` は `mt76.ko` の `mac80211.ko` / `cfg80211.ko` 依存を示す。スクリプトは依存解決を行わない `insmod` を実行していたため、今回の結果から新firmwareの効果は判定できない。BはDebian slot A / P44 rootへ復帰した。試験ログSHA-256: `84d73bbaad1fc7139387f2b561642afc5cb91863ddd9eaf168b1015087cf3f0b`。
 
 個体識別子、SSID、鍵、IP アドレス、全文ログ、firmware 本体は公開しない。
