@@ -25,11 +25,11 @@ B には公式 Debian `wireless-regdb` の upstream 署名済み DB と JP 設�
 
 [2026-12-19 の既存報告](https://github.com/Karin-Laboratory/Debian13-Terminal6/blob/codex/cunit-modem-debian13-20261208/docs/milestones/ABC-WIFI7-BC-20261219.ja.md)では、B の別カーネル/別 firmware から A 純正 AP へ接続した30秒試験で B→A 461.456 Mbps、A→B 827.051 Mbpsを測定している。今回の B→C 386/766 Mbps と同じ方向の非対称性が別 AP でも見られた。ただし B の kernel/firmware と AP、帯域幅が異なるため、現構成の原因を同一と断定しない。
 
-公式 linux-firmware commit `17ca86eb15f63aba9be76d39ecf9ac6cda306942` の MT7996 firmware 4 ファイルをライセンス `LICENCE.mediatek` とともに確認した。B の現在の運用 firmware は 2024 年版であり、この固定 commit は 2026 年 3 月版である。4 ファイルを private ホスト領域と B の RAM にだけ置き、SHA-256 を照合した。B の個体 EEPROM は変更していない。RAM 限定比較試験は開始したが、B の 2.4 GHz 管理 SSH は試験開始後に復帰していない。240 秒の再起動タイマーを設定したが、遠隔からその実行を確認できていない。結果は B のログ回収後に確定する。永続ファームウェアは変更していないため、電源再投入で従来の P26 由来 firmware へ戻る設計である。
+公式 linux-firmware commit `17ca86eb15f63aba9be76d39ecf9ac6cda306942` の MT7996 firmware 4 ファイルをライセンス `LICENCE.mediatek` とともに確認した。B の現在の運用 firmware は 2024 年版であり、この固定 commit は 2026 年 3 月版である。4 ファイルを private ホスト領域と B の RAM にだけ置き、SHA-256 を照合した。B の個体 EEPROM は変更していない。初回の停止と復帰については後続の追補で確認した。永続ファームウェアは変更していない。
 
 ファームウェアの出典：[linux-firmware 固定コミット](https://kernel.googlesource.com/pub/scm/linux/kernel/git/firmware/linux-firmware/+/17ca86eb15f63aba9be76d39ecf9ac6cda306942)。`WHENCE`のMT7996節は`LICENCE.mediatek`に基づく再配布を示す。試験でBのRAMに配置したSHA-256はROM patch `b0e5d7794d5101268a6d4bcba31bef8d8b908104ec4d7bec439b95d5fb888f3f`、WM `ba5b800e560a7940f1c51db0f99ab4dc249389f6e1a9e4e863f62ff28cc5ff50`、WA `9df39dc262aec716594d2a46a3b6d6da58afbb85a015c2f94bf467db7a764d12`、DSP `c2d9e048cc1ce29d472f5bb342445a41bdb2d11c5c904bc904a498ae60ece3f7`。個体EEPROMのハッシュは非公開とする。RAM限定試験スクリプトのSHA-256は`be6df16ffbaf9161a98a00cbd4d7ff24fcabc33c8ee59efcc2ee8a6e8a82f815`。
 
-別機種の[mt76 issue #1208](https://github.com/openwrt/mt76/issues/1208)には、MT7996のfirmware再ロード後にchannel commandがtimeoutし、moduleの再ロードでは全無線が戻らず再起動を要した実例がある。これは今回のBの停止原因の証明ではない。Bの保存済みログとUARTが回収できるまで、どこで止まったかは未確定とする。
+別機種の[mt76 issue #1208](https://github.com/openwrt/mt76/issues/1208)には、MT7996のfirmware再ロード後にchannel commandがtimeoutし、moduleの再ロードでは全無線が戻らず再起動を要した実例がある。これは今回のBの停止原因の証明ではない。停止原因は後続のログ回収で別途確認した。
 
 A の AP 鍵を B へ一時共有する対照試験は自動承認審査が拒否したため実施していない。A の試験用 IP と測定サーバーは削除し、純正 2.4 GHz 管理と 6 GHz AP が残っていることを確認した。C の一時 iperf3 サーバーは停止した。A/C の起動 slot、校正値、永続無線設定は変更していない。
 
@@ -38,7 +38,7 @@ A の AP 鍵を B へ一時共有する対照試験は自動承認審査が拒�
 - B–C 6 GHz SAE 接続と TCP 実通信：PASS。
 - 双方向 600 Mbps：FAIL（B→C が最大 393.7 Mbps）。
 - B 2.4 GHz と 6 GHz の同時管理：BLOCKED（現ドライバは一 PHY・一チャネル制約）。
-- B の RAM 限定 firmware 比較：未実施。module再ロードの依存解決に失敗し、測定前に終了した。
+- B の RAM 限定 firmware 比較：PASS（修正版で実行）、速度向上はFAIL。
 - MLO / 320 MHz / B–C 同時二帯域：NOT_TESTED。
 
 ### 非公開測定ファイルの照合値
@@ -57,5 +57,9 @@ A の AP 鍵を B へ一時共有する対照試験は自動承認審査が拒�
 ## RAM限定firmware試験の結果回収
 
 保存済み試験ログでは、`mt76.ko` の `Unknown symbol` により測定前に終了した。journalには `ieee80211_*` 未解決symbolがあり、`modules.dep` は `mt76.ko` の `mac80211.ko` / `cfg80211.ko` 依存を示す。スクリプトは依存解決を行わない `insmod` を実行していたため、今回の結果から新firmwareの効果は判定できない。BはDebian slot A / P44 rootへ復帰した。試験ログSHA-256: `84d73bbaad1fc7139387f2b561642afc5cb91863ddd9eaf168b1015087cf3f0b`。
+
+## 2026-12-20 追試
+
+RAM限定の新ファームウェア試験で、B→Cは383.9 Mbps、C→Bは766.5 Mbpsだった。BのTCP送信窓と出力キュー上限を広げた対照試験でも、B→Cは373.1 Mbpsで改善しなかった。双方向600 Mbpsは未達である。試験後は元のファームウェア、TCP設定、2.4 GHz管理経路へ復帰した。Cの一時計測サーバーは停止した。試験用の一時資格情報は削除した。
 
 個体識別子、SSID、鍵、IP アドレス、全文ログ、firmware 本体は公開しない。
