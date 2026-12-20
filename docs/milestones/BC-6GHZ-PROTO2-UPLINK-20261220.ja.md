@@ -4,7 +4,7 @@
 
 対象は B Debian slot A（Linux 6.18.63-debian-t6-proto2 の mt7996e）と C 純正 slot B（Linux 5.4.238）である。A 純正 slot B は参照機として周波数と帯域幅を読み取り確認した。試験中の B は一つの PHY の `#channels <= 1` 制約により、2.4 GHz 管理 STA と 6 GHz STA を同時維持できない。各通常試験前に 180 秒の自動復旧を設定し、試験後に 2.4 GHz の逆 SSH と C の一時資格情報削除を確認した。
 
-A 純正機の6 GHz APは320 MHz、5 GHz APは80 MHz。C 純正機の今回の6 GHz APは160 MHzで、Bの関連付けはSAE/PMF/EHTで成立した。約4 m配置でBの受信信号は約−50 dBm、PHY表示は最大約3.8 Gbps。これらは実効スループットの証明ではない。
+A 純正機の6 GHz APは320 MHz、5 GHz APは80 MHz。A 純正機は2.4/5/6 GHzを別々のwiphyとして列挙する。C 純正機の今回の6 GHz APは160 MHzで、Bの関連付けはSAE/PMF/EHTで成立した。約4 m配置でBの受信信号は約−50 dBm、PHY表示は最大約3.8 Gbps。これらは実効スループットの証明ではない。Bの2.4 GHz切断は現ドライバが一wiphy・一チャネルとして露出することから説明できるが、ハードウェア自体が同時動作不能と確定したわけではない。
 
 B には公式 Debian `wireless-regdb` の upstream 署名済み DB と JP 設定を入れた。署名検証は維持した。これにより以前 disabled だった 6 GHz チャネルが利用可能になった。B は個体自身の P39 EEPROM と OTP を RAM で使い、他機の校正値を流用していない。
 
@@ -28,6 +28,8 @@ B には公式 Debian `wireless-regdb` の upstream 署名済み DB と JP 設�
 公式 linux-firmware commit `17ca86eb15f63aba9be76d39ecf9ac6cda306942` の MT7996 firmware 4 ファイルをライセンス `LICENCE.mediatek` とともに確認した。B の現在の運用 firmware は 2024 年版であり、この固定 commit は 2026 年 3 月版である。4 ファイルを private ホスト領域と B の RAM にだけ置き、SHA-256 を照合した。B の個体 EEPROM は変更していない。RAM 限定比較試験は開始したが、B の 2.4 GHz 管理 SSH は試験開始後に復帰していない。240 秒の再起動タイマーを設定したが、遠隔からその実行を確認できていない。結果は B のログ回収後に確定する。永続ファームウェアは変更していないため、電源再投入で従来の P26 由来 firmware へ戻る設計である。
 
 ファームウェアの出典：[linux-firmware 固定コミット](https://kernel.googlesource.com/pub/scm/linux/kernel/git/firmware/linux-firmware/+/17ca86eb15f63aba9be76d39ecf9ac6cda306942)。`WHENCE`のMT7996節は`LICENCE.mediatek`に基づく再配布を示す。試験でBのRAMに配置したSHA-256はROM patch `b0e5d7794d5101268a6d4bcba31bef8d8b908104ec4d7bec439b95d5fb888f3f`、WM `ba5b800e560a7940f1c51db0f99ab4dc249389f6e1a9e4e863f62ff28cc5ff50`、WA `9df39dc262aec716594d2a46a3b6d6da58afbb85a015c2f94bf467db7a764d12`、DSP `c2d9e048cc1ce29d472f5bb342445a41bdb2d11c5c904bc904a498ae60ece3f7`。個体EEPROMのハッシュは非公開とする。RAM限定試験スクリプトのSHA-256は`be6df16ffbaf9161a98a00cbd4d7ff24fcabc33c8ee59efcc2ee8a6e8a82f815`。
+
+別機種の[mt76 issue #1208](https://github.com/openwrt/mt76/issues/1208)には、MT7996のfirmware再ロード後にchannel commandがtimeoutし、moduleの再ロードでは全無線が戻らず再起動を要した実例がある。これは今回のBの停止原因の証明ではない。Bの保存済みログとUARTが回収できるまで、どこで止まったかは未確定とする。
 
 A の AP 鍵を B へ一時共有する対照試験は自動承認審査が拒否したため実施していない。A の試験用 IP と測定サーバーは削除し、純正 2.4 GHz 管理と 6 GHz AP が残っていることを確認した。C の一時 iperf3 サーバーは停止した。A/C の起動 slot、校正値、永続無線設定は変更していない。
 
