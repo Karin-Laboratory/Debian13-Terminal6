@@ -4,8 +4,19 @@
 
 承認対象は、このGNSS対応に必要と根拠で確定したカーネル成果物の署名に限定する。既存の署名済みイメージの利用は新規署名として数えない。実行ごとに対象SHA-256、変更根拠、ビルドソース・設定、署名結果、残枠を記録する。個体NV・校正データ・鍵や認証情報は記録しない。
 
-- 使用済み 9
-- 残り 1
+- 使用済み 10
+- 残り 0
+
+## 2026年12月29日 10回目 C号機 C49 owned-mask OFF修正
+
+C48通常idle OFFの実測失敗に対し、F38/F3Cのunowned SPM word全体を固定値として比較する条件だけを除いた。最初のunowned値のRAM記録と完了会計は維持。純正5.4 `mtk-scpsys.c` の `scpsys_domain_is_on()` はF38/F3Cを各domainの `sta_mask` でmaskしており（232–250行）、MT6990のMD/CONN/NETSYS maskはBIT0/BIT1/BIT21（2698–2717、2828–2852行）。F38 bit2の意味・所有者は当該sourceで定義されず、無関係とは主張しない。C49はbit2だけの例外ではなく、SPM unowned-mask policyを適用する。
+
+- `offdiag-c49.patch` SHA-256 `403980e4c716c0135c757f7abe51bda55e21d3191307288f6007c55e37f7a86a`、`mt6990-off.h` SHA-256 `f0ddfcc6f8cde24a815dfc108dcb78e7053a897b80551f9f76eeaad466987746`。MD/NET/CONN owned-bit、ACK消失/rebound、E04、AO guards、I/O順回数、timeout、write、return値は保持。
+- retained-fault mock/I/O trace一致、全11 phaseのSPM unowned toggle、kernel幅`1UL` host UBSan mock PASS。独立VM build、C48 linked ABI/110 module/DT artifacts不変、modpost output一致、unsigned再組立/再読戻しPASS。
+- Image `bcb6d5549d88cf1bb5951a5caf6fe2cdcef7d8a1587bb34df16064e5e8762113`、notes `74b5665a1ae7f6a4dbf8f3bc35ab638ea47178edace627f2e8bdb4bdbbdfa786`、unsigned P25 `cfb213ce0d711081707171810ef2a498bc4cacdd7970ba2ba551e59951709b75`。
+- body 9,469,952 bytes SHA-256 `0bde885eebdc37590d0a2706d2f8780c07825a09802fef1046895a821070e542`; DT table `[9320448, 9469265)`, DTB SHA-256 `a6bef90e18c0a16934e6c4196fea60408a1fed08b6ef9b62c7fbe5d7c5632d91`; initramfs SHA-256 `2b0f32b71c88c4550ef29c891d42ae9b3c9e4054c9ed054cf38aa5c0fadd6eb8`.
+- [保護署名run 52405306638](https://github.com/Karin-Laboratory/SBAT6A-Offline-Archive/actions/runs/52405306638)、commit `d91bcc148e0265ce17fe835fd55276b7839e5ea6`。signed P25 `ee8501f412642103779ac6ad82ea7a525fba667cd9ba4780a2eae4d4df43efc0`; receipt SHA-256 `708d0efabe53781cf2af791e168bbbbaf93a1c9b225bea1e559b92b6bea0529b` (1,330 bytes)。receiptのindependent RSA-PSS検証成功、device action NONE、physical boot NOT_TESTED。signed/unsigned bodyは一致し、readback SHAはunsignedと一致。
+- target update **PENDING**、runtime **PENDING / NOT TESTED**。この署名はGNSS起動・測位の実証ではない。保護source bundleはNAS `/mnt/research/Terminal_Pi6_C_GNSS_261229/c49-owned-mask/`（SHA prefix/suffix `462a…5c2d`）。
 
 ## 2026年12月29日 9回目 C号機 C48 OFF失敗診断
 
