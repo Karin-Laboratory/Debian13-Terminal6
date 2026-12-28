@@ -4,8 +4,18 @@
 
 承認対象は、このGNSS対応に必要と根拠で確定したカーネル成果物の署名に限定する。既存の署名済みイメージの利用は新規署名として数えない。実行ごとに対象SHA-256、変更根拠、ビルドソース・設定、署名結果、残枠を記録する。個体NV・校正データ・鍵や認証情報は記録しない。
 
-- 使用済み 8
-- 残り 2
+- 使用済み 9
+- 残り 1
+
+## 2026年12月29日 9回目 C号機 C48 OFF失敗診断
+
+C47のOFF失敗で、既存readl/regmap_read/regmap_write/writelの値と失敗枝を追加I/OなしでRAM記録する限定変更を署名した。制御predicate、I/O順、戻り値は維持。GNSS起動・測位成功の署名ではなく、C48通常再起動後のruntime観測は未実施。
+
+- 完全patch `offdiag-full48-u32.patch` SHA-256 `6ab14620766aab6b359f7c8f8999f0238eda79517c868cd7785dedc39e4b534c`。Image `053bdb746247aae6e8ee6dc0dd69f31a9cb2e3325f38dbdb0665d7757eb54379`、notes `a84640c8a00a48fe4be5f28f0c51f5fb4c202dff9491cf874c8a302119926ad6`。
+- 未署名P25 `17dfff359a1ce727a3178acafd878bb2e49e24f12020129a9d032bd90e58066b`、本体9,472,000 bytes `c90aab9696b0bd6e2361711090ab19886e42d7df4413ec61b940a7050fdbaac1`。
+- [保護署名run 52397194188](https://github.com/Karin-Laboratory/SBAT6A-Offline-Archive/actions/runs/52397194188) とreceipt上の独立署名検証成功。署名済P25 `475da1e91d0d36b810fc4d85178c5a8ca5572f08f0d1ac630be268f57415ea0c`、receipt `b29b2fcb8d27d875edf71c775fef1cb5276fc5d8037801dbbc60b1fa34865559`。
+- WSLの独立verify-signed48でreceipt、header、DT、Image、notes、initramfs、C47からの6本の単一hash置換を照合。更新後のP25全量読戻しも署名済P25と一致。準備archive `c3671aeab475dff79015b426e5506b8df5dd09fc14c6712d24c5b4745afd15d3`、pending archive `f3f684cf75e98ee5e092b44deca3ba0d202c015d168eda4e4d821587e09195d8`。
+- C48通常rebootは予定中。現在はGNSS-unused C47からの通常再起動案で、cold bootではない。GNSS module load/open、サービス起動、fix、永続化をまだ確認していない。残り1回。
 
 ## 2026年12月29日 8回目 C号機 cold47
 
