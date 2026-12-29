@@ -107,6 +107,14 @@ timedatectl show -p NTPSynchronized --value
 - C49署名済みP25は `ee8501f412642103779ac6ad82ea7a525fba667cd9ba4780a2eae4d4df43efc0`、カーネル `6.18.63-debian-t6-proto2`、`/sys/kernel/notes` は `74b5665a1ae7f6a4dbf8f3bc35ab638ea47178edace627f2e8bdb4bdbbdfa786`。Cでのtaint期待値は4096。違いを調べ、名前やvermagicだけで互換と判断しない。
 - 対象機のP1・P38・NV・校正・モデムFW・eSIM・SSH鍵・無線設定・Tailnet状態・起動成功印を維持する。他機のP44全体、P1やP38、起動ID、`/run`、保留印を移植しない。ハッシュ差を他機のデータで埋めない。
 
+### B号機で判明した移植上の差分
+
+[B号機での初回適用記録](https://github.com/Karin-Laboratory/Debian13-Terminal6/blob/main/docs/development/B-GNSS-B52-20261229.ja.md) を参照。新しい機体では、次の3点を§2の採取に加える。
+
+- 平常時に `findmnt -nro SOURCE,FSTYPE /run/cmodem-trial/stock` と `systemctl show b-ready-once.service c-ready-once.service -p Id,LoadState,FragmentPath,DropInPaths` で実際の下層とモデムunitを求める。BではP39とb-ready-onceを使用し、Cと純正ファイル3本が異なった。RAM試験のpilot内部と事前検査の両方に同じ対象機の照合値を使う。
+- ターゲットの旧P25のハッシュ参照箇所を検索する。Bのカーネル更新では3本に限定された。カーネル版名だけで候補を選ばず、両P25から取り出したカーネル設定・内蔵initramfs・DTB・シンボル名を比較する。MODVERSIONS無効時はCRCの一致で互換性を推定できない。
+- 電源断前にもLTE限定で再度往復を試す。Bでは起動時の成功ログと数日後の実測が異なった。NTP未同期、管理サービスの失敗、UARTを開いたSSH終了後の監視消失も別々に記録する。UART受信の確認後、監視が独立して生存していることを再検査する。
+
 ## 3. 対象機用に作り直す箇所
 
 | 照合先（原本の `c-gnss52/` 基準） | 対象機での作業 |
