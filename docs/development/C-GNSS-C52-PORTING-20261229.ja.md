@@ -248,3 +248,18 @@ END {
 - 起動時にLTEが後から有効になる場合、timesyncdはネットワーク確立前の失敗で次の問合せが遅れることがある。Bの修正版はLTE経路と疎通を確認した後、未同期ならtimesyncdのみ1回再同期し、最初の時計補正が大きいときに備えて2回以上の有効な応答と誤差上限を確認する。再起動後の実証状況はB52記録を参照。
 - 停止観測の旧版には、短期ログからONが押し出されると短絡評価で正常なOFFも数えない問題がある。古い記録が `journal=1:1:0 ring=0:0:1` だけなら、OFF単独と異常の両方があり得る。過去の結果を正常扱いしない。起動中のON記録、終了時のjournalとリングの時刻範囲、ON/OFF個別件数、重複・明示異常・読み取りエラーを分けて残す。今後の別個体では旧版をそのまま流用しない。
 - `systemctl show` で対象タイマーとサービスの有効化、ConditionResult、ActiveState、SubState、Resultを照合する。条件未達による起動スキップでもResult=successと表示された例がある。停止順設定前はNeedDaemonReloadも確認する。
+
+### B52の再起動試験で確認した判定方法
+
+- 完全消灯を確認してから給電し、GNSSを保留した起動で、UARTのslot AとP44、前の起動との相違、GNSSドライバー・プロセス・試行記録がないこと、電源ドメインoff-0、累積通電0ms、接続デバイスなし、ext4正常、P39・LTE・管理経路・時刻を検査した。未バインド時のruntime_statusはBではunsupportedだった。通電試験後の停止時に要求するsuspendedとは条件が違う。
+- 当該起動でタイマーの判定が済み、保留条件で実行がスキップされたことを確認してから、停止順序を検査する。systemdの設定再読込で個別条件の結果が0に戻った。再読込前に発火時刻と判定時刻を残し、同じ起動のPID 1のjournalでスキップ理由を照合した。前回の未確認記録は未確認のまま保管。B固有の再試験用スクリプトを別の起動や他機に転用しない。
+- 自動起動の実証はその後の独立した通常再起動で行った。GNSSと時刻サービスに手動で介入せず、無線初期化を待った。タイマーはactive/running、調整用のサービスはactive/exited、測位サービスはactive/runningだった。発火後のtimerがelapsedに限定されるという前提は置かない。Bでの時刻照合には次のコマンドを使える。出力する値は起動からのマイクロ秒で、時刻補正の影響を受けない。
+
+```sh
+busctl get-property org.freedesktop.systemd1 /org/freedesktop/systemd1/unit/b_2dgnss52_2dstart_2etimer org.freedesktop.systemd1.Timer LastTriggerUSecMonotonic
+systemctl show b-gnss52-start.service b-gnss52-position.service -p Id -p ConditionResult -p Result -p ActiveState -p SubState -p NRestarts -p ExecMainStartTimestampMonotonic
+```
+
+- `C52_STARTUP_HEALTHY_NO_FIX_ASSUMED` は起動処理の合格を示す。実測は別に、同じ起動の `new_fix` の連番、mode=3、衛星報告が正数、位置・高度・速度のフラグ、2つの連続数の増分を照合する。どちらかが1に戻るか、2D、衛星報告0、フラグ欠落があれば連続は切れる。記録番号の欠落や重複は不整合とする。独立の位置キャッシュ試験の前後に採用件数を取り、その区間の全件を検査すると、過去の3D履歴と現在の時刻更新を混同せずに済む。
+
+- 当初のC52cとB52の時刻修正版は、起動時に読んだUTC基準の作成から900秒までしか `new_fix` を採用しない。期限は衛星受信の停止を意味しない。受信環境が悪いときは特に、15秒ごとの衛星報告、時刻同期中に別途検査した位置キャッシュの新鮮さ、3Dと判定できる記録を区別する。期限切れ後のファイル更新では実行中の観測処理の基準は更新されない。起動中のFIFOやログソケットに読取プログラムを追加しない。
