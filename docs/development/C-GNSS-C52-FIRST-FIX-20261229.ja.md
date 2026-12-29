@@ -1,6 +1,6 @@
 # C52　Debian 13で内蔵GNSSの3D測位に成功
 
-2026-12-29。C号機のDebian slot Aで、外部GNSSを使わず3D測位に成功した。初回成功は電源を完全に切って起動した後のRAM試験。自動起動とその再現性は別途記録する。
+2026-12-29。C号機のDebian slot Aで、外部GNSSを使わず3D測位に成功した。初回成功は電源を完全に切って起動した後のRAM試験。その後、[通常再起動・完全消灯後の自動3D測位](https://github.com/Karin-Laboratory/Debian13-Terminal6/blob/main/docs/development/C-GNSS-C52-AUTO-20261229.ja.md) まで確認した。別の機体で作業する場合は [C52c移植手順](https://github.com/Karin-Laboratory/Debian13-Terminal6/blob/main/docs/development/C-GNSS-C52-PORTING-20261229.ja.md) を先に参照する。以下は最初のRAM試験時点の記録。
 
 ## 実機で確認したこと
 
