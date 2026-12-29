@@ -24,6 +24,8 @@ Experimental, community-maintained project to run **Debian 13 (arm64)** on SoftB
 
 **Live hardware research on one development unit.** Debian 13 with kernel `6.18.63-debian-t6-proto2` runs from P44 on the C-unit; Ethernet/SSH and ESP32-C3 UART queries have been measured. **eMMC CQE/write I/O errors and rootfs integrity remain unresolved.** This is not a validated general installer or complete hardware-support claim. See the [2026-11-14 hardware report, limitations and mitigation candidates](docs/hardware/README.md). Writing P44 can destroy existing data; preserve recovery before any separate firmware or filesystem work.
 
+**Built-in GNSS on the C-unit (2026-12-29).** Automatic 3D fixes, LTE, Tailscale and SSH were verified after a reboot and a full power cycle with wired LAN and UART attached. Start with the [C52c porting guide (Japanese)](docs/development/C-GNSS-C52-PORTING-20261229.ja.md) for prerequisites, private research artifacts, per-device checks and recovery. See the [measured results](docs/development/C-GNSS-C52-AUTO-20261229.ja.md). Other units still need hardware validation.
+
 ## Publication policy
 
 Only publish independently redistributable code and documentation. Do not commit signing secrets, device-specific credentials or calibration data, or proprietary firmware dumps.
